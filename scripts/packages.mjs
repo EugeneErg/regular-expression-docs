@@ -1,0 +1,19 @@
+// Every package of the family: the site takes its page from the readme of its repository.
+export const owner = 'EugeneErg';
+
+export const groups = [
+  {
+    title: 'Core',
+    packages: [
+      { slug: 'regular-expression', repo: 'RegularExpression', name: 'eugene-erg/regular-expression', summary: 'PCRE patterns as objects: strings that match them or miss them, matching with exceptions, the syntax tree.' },
+    ],
+  },
+  {
+    title: 'Under the hood',
+    packages: [
+      { slug: 'peg-parser', repo: 'peg-parser', name: 'eugene-erg/peg-parser', summary: 'Parsing expression grammars with PCRE terminals: the parser that reads the patterns.' },
+    ],
+  },
+];
+
+export const packages = groups.flatMap((group) => group.packages);

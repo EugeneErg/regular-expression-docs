@@ -1,0 +1,94 @@
+# Generating strings
+
+Three methods, all on `RegularExpression`:
+
+| Method | Gives |
+|---|---|
+| `generate(?int $minLength, ?int $maxLength)` | one string the whole pattern matches |
+| `generateNonMatching(?int $minLength, ?int $maxLength)` | one string it does not match |
+| `generateMany(int $count, ?int $minLength, ?int $maxLength, bool $matching = true)` | `$count` different strings, matching or not |
+
+Each takes an optional `StringGenerator $generator` as its last argument (see [settings](#settings)). Every string is matched against the whole pattern by PCRE before it is returned; when none is found, `RegularExpressionException` says why.
+
+## How a string is made
+
+The syntax tree of the pattern is walked with random choices: a branch of an alternation, a repeat count, a character from those a class allows. On the way:
+
+- **backreferences** repeat what their group made, **subroutine calls** and **recursion** make the group again, and a call like `(?1(2))` keeps the groups it returns;
+- **conditionals** follow their condition — a group set or not, recursion, the PCRE version;
+- **lookarounds**, `\b`, `^` and `$` are checked where they stand, and a part that breaks one is made again; a positive lookbehind may write its text over what came before it, so `(?>.*)(?<=abcd)` is met at once;
+- a branch with an end anchor that more text must follow is not taken: `(?:\d+(?:\s|$)){30}\w+` never picks `$` too early;
+- **`(*ACCEPT)`** ends the call or the match, **`(*FAIL)`** abandons the attempt; **scan substrings** `(*scs:…)` make their group fit.
+
+Characters come from printable ASCII first, then from the rest of Latin-1 or, with the `u` modifier, Unicode, when a class (`\p{Cyrillic}`, `[^\x00-\x7f]`) allows nothing simpler:
+
+```php
+RegularExpression::fromPattern('/\p{Cyrillic}{4,6}/u')->generate();     // e.g. "ѭАѽєӟЗ"
+RegularExpression::fromPattern('/<(?<tag>[a-z]+)>[^<]*<\/\k<tag>>/')->generate();   // e.g. "<eelwushe>lmv1</eelwushe>"
+```
+
+## Lengths
+
+```php
+$username = RegularExpression::fromPattern('/[a-z][a-z0-9_]{2,15}/');
+
+$username->generate(minLength: 16, maxLength: 16);   // e.g. "efehgezbxr5615ph"
+$username->generate(maxLength: 5);                   // 3 to 5 characters
+RegularExpression::fromPattern('/\((?:[^()]|(?R))*\)/')->generate(10, 10);   // e.g. "(Tv!zI1vg)"
+```
+
+Lengths are in characters: code points with the `u` modifier, bytes without. The generator does not make strings and throw away the wrong ones: it picks a length between the bounds, then branches and repeat counts so that the parts add up to it. Subroutine calls and backreferences count with the lengths of their groups.
+
+A length the pattern cannot have is refused before any attempt:
+
+```php
+RegularExpression::fromPattern('/\d{2}/')->generate(5);
+// RegularExpressionException: No string matching /\d{2}/ of length 5 or more can exist:
+// its strings have 2 to 2 characters.
+```
+
+When the lengths are only known roughly — `(?:ab)+` cannot have 3 characters, but its bounds are 2 to unlimited — the generator tries `attempts` times and then says it found nothing.
+
+## Near misses
+
+```php
+$phone = RegularExpression::fromPattern('/\+\d{1,3} \d{3} \d{3}-\d{2}-\d{2}/');
+
+$phone->generateMany(5, matching: false);
+// e.g. "+46 004 840-1-57", "+979 50a9 496-06-79", "+6 548 6P00-01-01", "+14 375 15785-11", "vv\"\f+D"
+```
+
+Three times in four, a non-matching string is a matching one with one change — sometimes two or three: a character taken out, put in, replaced, or two swapped. The characters put in come from the pattern itself and from printable ASCII, so `\d` gets a letter and `-` goes missing. The rest are random strings. Without the `u` modifier no byte beyond ASCII is made up, so the strings stay valid UTF-8.
+
+A pattern that matches every string, such as `/.*/s`, has no non-matching string: the generator throws after `attempts` tries.
+
+## Many different strings
+
+```php
+RegularExpression::fromPattern('/[a-c]{2}/')->generateMany(9);   // all nine, in random order
+RegularExpression::fromPattern('/a|b/')->generateMany(3);
+// RegularExpressionException: Only 2 different strings matching /a|b/ were found, 3 were wanted.
+```
+
+`generateMany()` stops when `attempts` strings in a row repeat ones it already has, and says how many it found.
+
+## Settings
+
+```php
+use EugeneErg\RegularExpression\Generation\StringGenerator;
+
+$generator = new StringGenerator(
+    maxRepetition: 3,     // *, + and {n,} repeat at most 3 times more than their minimum (default 8)
+    attempts: 100,        // strings made before giving up (default 100)
+    randomizer: new Random\Randomizer(new Random\Engine\Mt19937(42)),   // repeatable strings
+    maxLength: 100_000,   // the longest string in bytes: (a{1000}){1000} is given up (default 100 000)
+);
+
+$pattern->generate(generator: $generator);
+```
+
+A length you ask for overrides `maxRepetition`: `generate(minLength: 200)` on `\d+` makes 200 digits.
+
+## How well it works
+
+On the PCRE2 test suite — every pattern that some subject of the suite matches as a whole, 1 378 of them — the generator finds a string for all of them, with each of the three seeds tried. With a length picked among those a pattern was seen to make, it hits the length in 677 cases of 678. The [comparison](/guide/comparison) runs the same patterns through other generators.

@@ -1,0 +1,14 @@
+{
+  "name": "regular-expression-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "readmes": "node scripts/fetch-readmes.mjs",
+    "dev": "npm run readmes && vitepress dev docs",
+    "build": "npm run readmes && vitepress build docs",
+    "preview": "vitepress preview docs"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.3"
+  }
+}
