@@ -16,6 +16,22 @@ $pattern->withModifiers('iu');                                        // the sam
 
 `pattern`, `modifiers`, `openDelimiter` and `closeDelimiter` are public read-only properties, `(string) $pattern` is the pattern as `preg_*` take it. The delimiter is escaped where the pattern has it unescaped, so `'a/b'` and `'a\/b'` both work.
 
+## Values in a pattern
+
+Text from users or settings goes into a pattern through `template()`, never by joining strings:
+
+```php
+RegularExpression::template('^{{word}}\s+{{kinds}}$', [
+    'word' => 'a.b c',            // a string is quoted: matches exactly that text
+    'kinds' => ['cat', 'dog?'],   // a list is an alternation of quoted texts
+], 'i');
+// /^a\.b\ c\s+(?:cat|dog\?)$/i
+```
+
+::: v-pre
+An empty list matches nothing (`(*FAIL)`). A placeholder with no value, or a value with no placeholder, throws. `\{{` is a literal `{{`. Whitespace is escaped as well, so the values stay literal under the `x` modifier — `RegularExpression::quote()` does the same for one text, and `literal()` uses it.
+:::
+
 ## Matching
 
 ```php

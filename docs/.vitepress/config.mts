@@ -27,6 +27,7 @@ export default defineConfig({
             { text: 'Generating strings', link: '/guide/generating' },
             { text: 'Matching and replacing', link: '/guide/matching' },
             { text: 'The syntax tree', link: '/guide/syntax-tree' },
+            { text: 'Analysing patterns', link: '/guide/analysing' },
             { text: 'Recipes', link: '/guide/recipes' },
             { text: 'Comparison', link: '/guide/comparison' },
           ],
