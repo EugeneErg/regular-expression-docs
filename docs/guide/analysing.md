@@ -61,10 +61,11 @@ Each `Finding` has the `rule`, a `severity`, a `message` in plain English, the `
 | Severity | Rules |
 |---|---|
 | error | `unicode.multibyteWithoutU`: `[é]` or `é+` without `u` — PCRE reads the character as bytes |
-| warning | `anchor.alternation` (`^a\|b\|c$`), `class.suspiciousRange` (`[A-z]`), `class.alternation` (`[jpg\|png]`), `anchor.impossible` (`a^b`, `a\zb`), `backreference.unset` (`\1(a)`), `quantifier.lazyAtEnd` (`a.+?`), `quantifier.emptyRepeat` (`(a*)*`), `alternation.duplicate`, `quantifier.zero` (`b{0}`), `redos` |
-| info | `class.digits` (`[0-9]`), `quantifier.mergeable` (`\d\d\d\d`, `aa*`), `alternation.characters` (`(?:a\|b)`), `group.redundant` (`(?:ab)c`), `group.empty`, `class.duplicate` (`[a-z_\d0-9]`), `class.single` (`[.]`), `quantifier.redundant` (`b{1}`), `modifier.unused` (`/\d+/i`), `group.quantifiedCapture` (`(\d)+`) |
+| warning: never matches | `anchor.impossible` (`a^b`, `a\zb`, `a$b`), `anchor.impossibleBoundary` (`a\bb`), `backreference.unset` (`\1(a)`), `quantifier.possessiveImpossible` (`a*+a`), `lookaround.impossible` (`(?=a)b`), `alternation.unreachable` (`(?:dog\|dogs)` at the end) |
+| warning | `anchor.alternation` (`^a\|b\|c$`), `class.suspiciousRange` (`[A-z]`), `class.alternation` (`[jpg\|png]`), `class.octalReference` (`[\1]`), `unicode.propertyWithoutU`, `quantifier.lazyAtEnd` (`a.+?`), `quantifier.emptyRepeat` (`(a*)*`), `quantifier.assertion` (`(?=a)+`), `alternation.dotNewline` (`(.\|\n)`), `alternation.duplicate`, `quantifier.zero` (`b{0}`), `redos` |
+| info | `class.digits` (`[0-9]`), `quantifier.mergeable` (`\d\d\d\d`, `aa*`), `alternation.characters` (`(?:a\|b)`), `alternation.empty` (`(?:ab\|)`), `group.redundant` (`(?:ab)c`), `group.empty`, `group.emptyCapture`, `class.duplicate` (`[a-z_\d0-9]`), `class.single` (`[.]`), `class.singleRange` (`[a-a]`), `quantifier.redundant` (`b{1}`), `modifier.unused` (`/\d+/i`), `modifier.redundant` (`(?i)` under `i`), `group.quantifiedCapture` (`(\d)+`), `literal.invisible`, `anchor.dollarNewline` (`^\d+$` lets `"1\n"` through) |
 
-A rule speaks only when it is sure: `^\s+|\s+$` trims both ends and is left alone, `^` after a line break in `m` mode is fine, a lazy repeat in `U` mode is greedy. The rules are tried on the PCRE2 test suite and on 671 patterns from real code: a part said never to match changes nothing when it is replaced by `(*FAIL)`, and every simplification matches all the same.
+35 rules in all. A rule speaks only when it is sure: `^\s+|\s+$` trims both ends and is left alone, `^` after a line break in `m` mode is fine, a lazy repeat in `U` mode is greedy, `[\w.+-]` is what it says. The rules are tried on the PCRE2 test suite and on 671 patterns from real code: a part said never to match changes nothing when it is replaced by `(*FAIL)`, and every simplification matches all the same.
 
 `lint(reDoSSeconds: 0)` leaves the ReDoS search out.
 
