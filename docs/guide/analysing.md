@@ -46,6 +46,39 @@ $pattern->minimumPcreVersion();   // "10.33"
 
 The syntax a release brought, from 10.23 to 10.47, the newest first; `minimumPcreVersion()` is `"10.30"` for a pattern that needs nothing newer. It is checked against a real PCRE2 10.42 on the PCRE2 test suite, both ways: each pattern it says needs a release after 10.42 is one 10.42 refuses to compile, and each pattern 10.42 refuses is one it says needs a later release.
 
+## Lint
+
+```php
+foreach (RegularExpression::fromPattern('/^(?:jpe?g|png|gif)$|[A-z]+\.[jpg|png]/')->lint() as $finding) {
+    echo "$finding->severity $finding->rule: $finding->part → $finding->fix\n";
+}
+// warning class.suspiciousRange: A-z → A-Za-z
+// warning class.alternation: [jpg|png] → (?:jpg|png)
+```
+
+Each `Finding` has the `rule`, a `severity`, a `message` in plain English, the `part` it is about and, when there is one, the `fix` to write instead.
+
+| Severity | Rules |
+|---|---|
+| error | `unicode.multibyteWithoutU`: `[é]` or `é+` without `u` — PCRE reads the character as bytes |
+| warning | `anchor.alternation` (`^a\|b\|c$`), `class.suspiciousRange` (`[A-z]`), `class.alternation` (`[jpg\|png]`), `anchor.impossible` (`a^b`, `a\zb`), `backreference.unset` (`\1(a)`), `quantifier.lazyAtEnd` (`a.+?`), `quantifier.emptyRepeat` (`(a*)*`), `alternation.duplicate`, `quantifier.zero` (`b{0}`), `redos` |
+| info | `class.digits` (`[0-9]`), `quantifier.mergeable` (`\d\d\d\d`, `aa*`), `alternation.characters` (`(?:a\|b)`), `group.redundant` (`(?:ab)c`), `group.empty`, `class.duplicate` (`[a-z_\d0-9]`), `class.single` (`[.]`), `quantifier.redundant` (`b{1}`), `modifier.unused` (`/\d+/i`), `group.quantifiedCapture` (`(\d)+`) |
+
+A rule speaks only when it is sure: `^\s+|\s+$` trims both ends and is left alone, `^` after a line break in `m` mode is fine, a lazy repeat in `U` mode is greedy. The rules are tried on the PCRE2 test suite and on 671 patterns from real code: a part said never to match changes nothing when it is replaced by `(*FAIL)`, and every simplification matches all the same.
+
+`lint(reDoSSeconds: 0)` leaves the ReDoS search out.
+
+## Optimize
+
+```php
+$o = RegularExpression::fromPattern('/(?:[0-9][0-9][0-9][0-9])-(?:a|b)/i')->optimize();
+
+$o->optimized;   // /\d{4}-[ab]/i
+$o->changes;     // ['[0-9] becomes \d', '\d\d\d\d becomes \d{4}', '(?:\d{4}) becomes \d{4}', 'a|b becomes [ab]', …]
+```
+
+It makes the simplifications the linter reports, and drops a lazy repeat that ends the pattern, a branch written twice and modifiers that change nothing. Every set of rewrites is kept only when PCRE matches the same with both patterns — every match, its groups and offsets — on strings made from each of them, their near misses and strings containing a match. That is a check, not a proof; on the PCRE2 test suite no optimized pattern matches a subject differently.
+
 ## PHPStan
 
 With [phpstan/extension-installer](https://github.com/phpstan/extension-installer) the extension is on by itself; without it:
@@ -60,6 +93,7 @@ For patterns made of constant strings — `new RegularExpression('…')`, `fromP
 - reports a pattern that does not compile, with PCRE's message;
 - reports `group('name')` of a group the pattern does not have;
 - reports ReDoS, with the input that proves it;
+- reports the errors and likely mistakes the linter finds, and with `lintSimplifications: true` what can be written plainer;
 - knows the groups: `match()` returns a result whose `group('year')` is `string`, or `string|null` for a group that may not take part, and the callback of `replace()` gets the same type.
 
 ```neon
@@ -67,4 +101,6 @@ parameters:
     regularExpression:
         reDoS: false          # on by default
         reDoSSeconds: 1.0     # time for each pattern
+        lint: false           # on by default
+        lintSimplifications: true   # off by default
 ```
