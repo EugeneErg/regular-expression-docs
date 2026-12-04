@@ -73,16 +73,16 @@ composer/pcre is the standard choice for a safer `preg_*` — Composer itself de
 | ReDoS | `findReDoS()`: reported only when PCRE itself gives up on the input built, which is returned | yes |
 | PCRE versions | `pcreRequirements()`: the release each piece of syntax needs, 10.23–10.47, checked against PCRE2 10.42 on the suite | validation as a chosen release would |
 | PHPStan | invalid patterns, unknown groups, ReDoS, types of matches | yes |
-| Lint rules | `lint()`: 20 rules, each tested on the PCRE2 suite and real patterns; in PHPStan | 53 rules; a CLI with five report formats; PHPStan |
+| Lint rules | `lint()`: 35 rules, each tested on the PCRE2 suite and real patterns; in PHPStan | 57 rules on patterns; a CLI with five report formats; PHPStan |
 | Optimising | `optimize()`: each rewrite checked by PCRE on strings made from both patterns | each rewrite proven equal by automata |
 | Psalm, Rector, Symfony, Laravel | no | yes |
 
-PHPRegex is the toolkit for auditing the patterns of a codebase: more lint rules, rewrites proven rather than checked, and integrations for more tools. This library reads patterns to make strings from them and proves its reading against PCRE match by match; its ReDoS check reports only what PCRE confirms.
+PHPRegex is the toolkit for auditing the patterns of a codebase: rewrites proven rather than checked, a CLI of its own, and integrations for more tools. This library reads patterns to make strings from them and proves its reading against PCRE match by match; its ReDoS check reports only what PCRE confirms.
 
 ## When to pick something else
 
 - **You only want `preg_*` that cannot fail silently**: composer/pcre.
 - **You build many patterns from user input in different ways**: T-Regx.
-- **You audit the patterns of a codebase with Psalm or Rector, want the widest set of lint rules, or rewrites proven equal**: PHPRegex.
+- **You audit the patterns of a codebase with Psalm or Rector, or want rewrites proven equal**: PHPRegex.
 - **Your formats are simple and Faker is already there**: `regexify()` covers classes and quantifiers — and 170 of the 671 patterns above as a whole.
 - **You need a library with years of use**: every one above has more users than this one.
