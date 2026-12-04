@@ -62,6 +62,17 @@ Three times in four, a non-matching string is a matching one with one change —
 
 A pattern that matches every string, such as `/.*/s`, has no non-matching string: the generator throws after `attempts` tries.
 
+## Patterns for searching
+
+Some patterns are written for `preg_match()` to find something inside a text, and no string matches them as a whole: `(And|Or)(?=[A-Z])` wants a capital letter after the match. `generateContaining()` makes a string the pattern finds a match in — a leading lookbehind and a trailing lookahead become text around the match:
+
+```php
+RegularExpression::fromPattern('/(And|Or)(?=[A-Z])/')->generateContaining();
+// e.g. "OrO", "OrP", "AndN"
+```
+
+Every string is checked with `preg_match()` before it is returned. The lengths count the whole string, the context included.
+
 ## Many different strings
 
 ```php
@@ -88,6 +99,21 @@ $pattern->generate(generator: $generator);
 ```
 
 A length you ask for overrides `maxRepetition`: `generate(minLength: 200)` on `\d+` makes 200 digits.
+
+## Faker
+
+```php
+use EugeneErg\RegularExpression\Faker\RegularExpressionProvider;
+
+$faker = Faker\Factory::create();
+$faker->addProvider(new RegularExpressionProvider($faker));
+
+$faker->regex('/[A-Z]{2}\d{4}/');          // e.g. "PH6411"
+$faker->regex('/\w+@\w+\.com/', 10, 20);   // 10 to 20 characters
+$faker->regexNot('/[A-Z]{2}\d{4}/');       // a string it does not match
+```
+
+The strings follow `$faker->seed()`, so seeded factories and tests stay repeatable. Unlike Faker's own `regexify()`, which covers classes and quantifiers, the provider takes any PCRE2 pattern.
 
 ## How well it works
 
