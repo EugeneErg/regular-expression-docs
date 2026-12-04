@@ -105,3 +105,25 @@ parameters:
         lint: false           # on by default
         lintSimplifications: true   # off by default
 ```
+
+### Laravel and Symfony
+
+Frameworks keep patterns in plain strings. The extension knows where to look and checks them as its own — compiling, lint, ReDoS — without depending on either framework:
+
+```php
+Route::get('/code/{code}', …)->where('code', '[A-z]+');
+// Laravel route where() for {code} [A-z]+: the range A-z takes the punctuation between letters and digits too …
+
+$request->validate(['email' => 'required|regex:/^[jpg|png]$/D']);
+// Laravel validation rule regex /^[jpg: Laravel splits the rules of a field at every |; … write the rules as an array.
+
+#[Assert\Regex('/^(/')]
+// Symfony Regex constraint /^(/: invalid regular expression: … missing closing parenthesis at offset 2.
+```
+
+| Framework | Where |
+|---|---|
+| Laravel | `where()` of a route, `Route::pattern()` and `patterns()`, the `regex:` and `not_regex:` rules — split at `\|` as Laravel splits a field's rules given as a string |
+| Symfony | the `Regex` constraint, as an attribute or with `new`; the `requirements` of a route attribute |
+
+A route's part is checked as the router compiles it: anchored, with `sDu`. `frameworks: false` switches this off.
