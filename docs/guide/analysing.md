@@ -145,4 +145,66 @@ vendor/bin/psalm-plugin enable eugene-erg/regular-expression
 </plugins>
 ```
 
-The settings are those of the PHPStan extension, all optional: `reDoS`, `reDoSSeconds`, `lint`, `lintSimplifications`, `frameworks`. The issues are `InvalidRegularExpression`, `RegularExpressionReDoS` and `RegularExpressionLint`. The types of groups in `match()` are PHPStan's only, for now.
+The settings are those of the PHPStan extension, all optional: `reDoS`, `reDoSSeconds`, `lint`, `lintSimplifications`, `frameworks`. The issues are `InvalidRegularExpression`, `RegularExpressionReDoS`, `RegularExpressionLint` and `UnknownRegularExpressionGroup`.
+
+The groups are typed as in PHPStan. For Psalm, `RegularExpression` and `MatchResult` take the pattern as a template, which `match()` and `matchAll()` carry on:
+
+```php
+$m = RegularExpression::fromPattern('/(?<user>\w+)@(?<tld>\.com)?/')->match($email);
+// MatchResult<'/(?<user>\w+)@(?<tld>\.com)?/'>|null
+$m?->group('user');   // string once $m is not null
+$m?->group('tld');    // string|null
+$m?->group('hots');   // UnknownRegularExpressionGroup
+```
+
+A plain `RegularExpression` in a signature still means any pattern. The callback of `replace()` is not typed this way in Psalm yet.
+
+## Rector
+
+```php
+use EugeneErg\RegularExpression\Rector\LiteralPregToStringFunctionRector;
+use EugeneErg\RegularExpression\Rector\OptimizeRegularExpressionRector;
+
+return RectorConfig::configure()->withRules([
+    OptimizeRegularExpressionRector::class,
+    LiteralPregToStringFunctionRector::class,
+]);
+```
+
+`OptimizeRegularExpressionRector` writes the literal patterns of `preg_*` calls, `fromPattern()` and `new RegularExpression()` as [`optimize()`](#optimize) does. On the source of Laravel 12 it changes 14 files:
+
+```diff
+-if (preg_match('/^[0-9]+\-[0-9]+$/', $range)) {
++if (preg_match('/^\d+-\d+$/', $range)) {
+-return preg_replace('/[^0-9]/', '', $value);
++return preg_replace('/\D/', '', $value);
+```
+
+`LiteralPregToStringFunctionRector` takes the regular expression out of plain text: `preg_replace('/, /', '; ', $s)` becomes `str_replace(', ', '; ', $s)`, `/…/i` on ASCII `str_ireplace()`, `preg_split('/::/', $s)` `explode('::', $s)` — only where the result cannot differ: no `u`, a replacement without `$` or `\`, no limit, no flags.
+
+## Command line
+
+One pattern at a time, with no analyser:
+
+```bash
+vendor/bin/regex lint '/^[A-z]+$/'           # --all adds the notes, --json
+vendor/bin/regex explain '/^(?<y>\d{4})$/'
+vendor/bin/regex optimize '/[0-9][0-9]+/'
+vendor/bin/regex generate '/[A-Z]{2}\d{3}/' --count=5 --seed=1   # --not, --containing, --min, --max
+vendor/bin/regex redos '/^(a+)+$/'
+vendor/bin/regex pcre '/(*pla:a)b/'
+```
+
+`-` reads the pattern from the input. The exit code is 1 when `lint` finds an error or a likely mistake, or `redos` an input PCRE gives up on, and 2 for a pattern that does not compile.
+
+## In real code
+
+The linter run on the 671 patterns of the [benchmark corpus](/guide/comparison) — Laravel, Symfony, Monolog and the libraries they bring — reports one likely mistake and ten repeats PCRE gives up on; the notes are left out here.
+
+- `symfony/string`, `WcswidthDataGenerator.php`: `/^([A-H\d]{4,})(?:\.\.([A-H\d]{4,}))? +; [W|F]/m` — the class `[W|F]` matches `W`, `F` and `|`; `(?:W|F)` or `[WF]` was meant.
+- `laravel/framework`, `Validation/Rules/Password.php`: `/(\p{Ll}+.*\p{Lu})|(\p{Lu}+.*\p{Ll})/u` — on about 3 000 letters of one case PCRE gives up and `preg_match()` returns `false` instead of `0` — in a few milliseconds with the JIT. Here it does no harm: `false` fails the check as `0` would, and a password with both cases matches at once. In code that tells `false` from `0`, or runs without the JIT, it would.
+- `symfony/finder` (`NumberComparator`, `DateComparator`), `monolog/monolog` (`Utils`), `laravel/framework` (`BladeCompiler`), `symfony/routing` and `symfony/error-handler` (class name checks): `\s*` or a repeated group next to one that matches the same, on inputs written by developers rather than users.
+
+Each report comes with the input PCRE gives up on: none is a guess.
+'''
+
