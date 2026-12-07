@@ -79,12 +79,12 @@ composer/pcre is the standard choice for a safer `preg_*` — Composer itself de
 | Psalm | a plugin: invalid patterns, ReDoS, lint, Laravel and Symfony, types of groups | yes |
 | Rector | optimizing patterns, plain text to `str_replace()` and `explode()` | yes |
 
-PHPRegex is the toolkit for auditing the patterns of a codebase: more rules, rewrites proven rather than checked, a CLI that scans code, an online tester and a language server. This library reads patterns to make strings from them and proves its reading against PCRE match by match; its ReDoS check reports only what PCRE confirms.
+PHPRegex is the toolkit for auditing the patterns of a codebase: more rules, rewrites proven rather than checked, a CLI that scans code and a language server. This library reads patterns to make strings from them and proves its reading against PCRE match by match; its ReDoS check reports only what PCRE confirms.
 
 ## When to pick something else
 
 - **You only want `preg_*` that cannot fail silently**: composer/pcre.
 - **You build many patterns from user input in different ways**: T-Regx.
-- **You want rewrites proven equal, an online tester or a language server**: PHPRegex.
+- **You want rewrites proven equal, a CLI that scans code or a language server**: PHPRegex.
 - **Your formats are simple and Faker is already there**: `regexify()` covers classes and quantifiers — and 170 of the 671 patterns above as a whole.
 - **You need a library with years of use**: every one above has more users than this one.
