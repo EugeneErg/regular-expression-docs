@@ -127,3 +127,22 @@ $request->validate(['email' => 'required|regex:/^[jpg|png]$/D']);
 | Symfony | the `Regex` constraint, as an attribute or with `new`; the `requirements` of a route attribute |
 
 A route's part is checked as the router compiles it: anchored, with `sDu`. `frameworks: false` switches this off.
+
+## Psalm
+
+The same checks — patterns that do not compile, ReDoS, the linter, the patterns of Laravel and Symfony — run in Psalm:
+
+```bash
+vendor/bin/psalm-plugin enable eugene-erg/regular-expression
+```
+
+```xml
+<plugins>
+    <pluginClass class="EugeneErg\RegularExpression\Psalm\Plugin">
+        <reDoSSeconds>1.0</reDoSSeconds>
+        <lintSimplifications>true</lintSimplifications>
+    </pluginClass>
+</plugins>
+```
+
+The settings are those of the PHPStan extension, all optional: `reDoS`, `reDoSSeconds`, `lint`, `lintSimplifications`, `frameworks`. The issues are `InvalidRegularExpression`, `RegularExpressionReDoS` and `RegularExpressionLint`. The types of groups in `match()` are PHPStan's only, for now.
