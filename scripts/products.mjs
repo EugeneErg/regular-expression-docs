@@ -1,5 +1,6 @@
 // The author's other products, for the "Products" menu. The same file is in every docs repository:
-// collections-docs, icu-i18n-docs, assert-docs, telegram-bot-api-client-docs and regular-expression-docs.
+// collections-docs, icu-i18n-docs, assert-docs, telegram-bot-api-client-docs, regular-expression-docs and
+// open-api-docs.
 // Add a product to all of them.
 export const products = [
   { name: 'Collections', link: 'https://eugeneerg.github.io/collections-docs/', summary: 'Immutable typed collections' },
@@ -7,6 +8,7 @@ export const products = [
   { name: 'Assert', link: 'https://eugeneerg.github.io/assert-docs/', summary: 'Composable validation rules' },
   { name: 'Telegram Bot API client', link: 'https://eugeneerg.github.io/telegram-bot-api-client-docs/', summary: 'Typed Telegram Bot API client' },
   { name: 'Regular expression', link: 'https://eugeneerg.github.io/regular-expression-docs/', summary: 'Strings from PCRE patterns, and patterns as objects' },
+  { name: 'OpenAPI', link: 'https://eugeneerg.github.io/open-api-docs/', summary: 'OpenAPI 3.0 and 3.1 documents as PHP objects' },
 ];
 
 // The "Products" menu of the site named `current`: its own entry leads home, the others to their sites.
