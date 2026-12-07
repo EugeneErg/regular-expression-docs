@@ -4,11 +4,16 @@
   "type": "module",
   "scripts": {
     "readmes": "node scripts/fetch-readmes.mjs",
-    "dev": "npm run readmes && vitepress dev docs",
-    "build": "npm run readmes && vitepress build docs",
-    "preview": "vitepress preview docs"
+    "dev": "npm run readmes && npm run library && vitepress dev docs",
+    "build": "npm run readmes && npm run library && vitepress build docs",
+    "preview": "vitepress preview docs",
+    "library": "node scripts/fetch-library.mjs"
   },
   "devDependencies": {
     "vitepress": "^1.6.3"
+  },
+  "dependencies": {
+    "@php-wasm/universal": "^3.1.67",
+    "@php-wasm/web-8-3": "^3.1.67"
   }
 }

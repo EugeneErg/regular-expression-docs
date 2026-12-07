@@ -13,6 +13,7 @@ export default defineConfig({
       { text: 'Guide', link: '/guide/why' },
       { text: 'Generating', link: '/guide/generating' },
       { text: 'Recipes', link: '/guide/recipes' },
+      { text: 'Playground', link: '/playground' },
       { text: 'Comparison', link: '/guide/comparison' },
       { text: 'Packages', link: '/packages/' },
       productsNav('Regular expression'),
