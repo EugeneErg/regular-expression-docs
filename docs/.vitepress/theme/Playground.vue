@@ -1,7 +1,7 @@
 <script setup>
 // PHP in the browser (php-wasm) with the library in it: a pattern in, everything the library says
 // about it out. Nothing leaves the browser.
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { withBase } from 'vitepress';
 
 const pattern = ref('/^(?<user>[\\w.+-]+)@(?<host>[\\w-]+(?:\\.[\\w-]+)+)$/');
@@ -21,7 +21,18 @@ const tabs = [
   ['redos', 'ReDoS'],
   ['tree', 'Groups'],
   ['pcre', 'PCRE versions'],
+  ['grammar', 'Grammar'],
 ];
+
+// a recursive pattern, for the Grammar tab: regex-grammar makes it a parser with a tree
+const arithmetic = '/(?(DEFINE)(?<sum>(?&product)(?:\\s*[-+]\\s*(?&product))*)(?<product>(?&value)(?:\\s*[*\\/]\\s*(?&value))*)(?<value>\\d+|\\(\\s*(?&sum)\\s*\\)))\\s*(?&sum)\\s*/';
+
+function example() {
+  pattern.value = arithmetic;
+  subject.value = '1 + 2 * (3 - 4)';
+  tab.value = 'grammar';
+  run();
+}
 
 const section = computed(() => result.value?.[tab.value]);
 
@@ -58,6 +69,7 @@ async function run() {
   try {
     php.writeFile('/input/pattern', pattern.value);
     php.writeFile('/input/subject', subject.value);
+    php.writeFile('/input/grammar', tab.value === 'grammar' ? '1' : '0');
     const response = await php.run({ scriptPath: '/run.php' });
     result.value = JSON.parse(response.text);
     status.value = `PHP ${result.value.php}, PCRE2 ${result.value.pcreVersion.split(' ')[0]}, no JIT · ${Math.round(performance.now() - started)} ms`;
@@ -68,6 +80,13 @@ async function run() {
     busy.value = false;
   }
 }
+
+// the Grammar tab is worked out only when it is open
+watch(tab, (now) => {
+  if (now === 'grammar' && php && !busy.value && result.value && !result.value.error && !('grammar' in result.value)) {
+    run();
+  }
+});
 
 onMounted(async () => {
   try {
@@ -84,7 +103,7 @@ onMounted(async () => {
     <label>Pattern, with delimiters and modifiers
       <input v-model="pattern" class="mono" spellcheck="false" @keydown.enter="run" />
     </label>
-    <label>Subject, for Match
+    <label>Subject, for Match and Grammar
       <textarea v-model="subject" class="mono" rows="2" spellcheck="false"></textarea>
     </label>
     <div class="bar">
@@ -153,6 +172,21 @@ onMounted(async () => {
         </table>
       </div>
 
+      <div v-else-if="tab === 'grammar'">
+        <p>
+          The pattern as a parser, with <a href="https://github.com/EugeneErg/regex-grammar">regex-grammar</a>: its named groups
+          are the nodes of the tree of the subject. <button class="link" @click="example">Example: arithmetic</button>
+        </p>
+        <p v-if="!subject">Write a subject above to see its tree.</p>
+        <p v-else-if="section?.parseError" class="error">{{ section.parseError }}</p>
+        <pre v-else>{{ section?.tree }}</pre>
+        <p v-if="section?.mismatches?.length">
+          Where the grammar and PCRE part ways (a PEG does not backtrack across calls):
+          <code v-for="(s, i) in section.mismatches.slice(0, 5)" :key="i">{{ JSON.stringify(s) }} </code>
+        </p>
+        <p v-else-if="section">No mismatch with PCRE found on the strings tried.</p>
+      </div>
+
       <div v-else-if="tab === 'pcre'">
         <p>Needs PCRE2 {{ section?.minimum }}.</p>
         <ul><li v-for="(version, syntax) in section?.needs" :key="syntax">{{ syntax }}: {{ version }}</li></ul>
@@ -175,7 +209,9 @@ nav button { padding: 6px 10px; font-size: 14px; color: var(--vp-c-text-2); bord
 nav button.active { color: var(--vp-c-brand-1); border-color: var(--vp-c-brand-1); }
 pre { white-space: pre-wrap; word-break: break-all; background: var(--vp-c-bg-soft); padding: 10px 12px; border-radius: 6px; font-size: 13px; }
 .error { color: var(--vp-c-danger-1); }
+button.link { color: var(--vp-c-brand-1); text-decoration: underline; }
 strong.error { color: var(--vp-c-danger-1); }
+button.link { color: var(--vp-c-brand-1); text-decoration: underline; }
 strong.warning { color: var(--vp-c-warning-1); }
 strong.info { color: var(--vp-c-text-2); }
 </style>

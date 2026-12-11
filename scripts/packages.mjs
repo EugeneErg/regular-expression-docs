@@ -9,6 +9,12 @@ export const groups = [
     ],
   },
   {
+    title: 'Tools',
+    packages: [
+      { slug: 'regex-grammar', repo: 'regex-grammar', name: 'eugene-erg/regex-grammar', summary: 'Recursive patterns as parsers: (?(DEFINE)…), (?&name) and (?R) become a grammar whose named groups are the nodes of a tree.' },
+    ],
+  },
+  {
     title: 'Under the hood',
     packages: [
       { slug: 'peg-parser', repo: 'peg-parser', name: 'eugene-erg/peg-parser', summary: 'Parsing expression grammars with PCRE terminals: the parser that reads the patterns.' },
