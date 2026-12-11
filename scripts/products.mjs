@@ -8,7 +8,7 @@ export const products = [
   { name: 'Assert', link: 'https://eugeneerg.github.io/assert-docs/', summary: 'Composable validation rules' },
   { name: 'Telegram Bot API client', link: 'https://eugeneerg.github.io/telegram-bot-api-client-docs/', summary: 'Typed Telegram Bot API client' },
   { name: 'Regular expression', link: 'https://eugeneerg.github.io/regular-expression-docs/', summary: 'Strings from PCRE patterns, and patterns as objects' },
-  { name: 'OpenAPI', link: 'https://eugeneerg.github.io/open-api-docs/', summary: 'OpenAPI 3.0 and 3.1 documents as PHP objects' },
+  { name: 'OpenAPI', link: 'https://eugeneerg.github.io/open-api-docs/', summary: 'OpenAPI 3.0, 3.1 and 3.2 documents as PHP objects' },
 ];
 
 // The "Products" menu of the site named `current`: its own entry leads home, the others to their sites.
