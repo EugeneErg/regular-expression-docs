@@ -1,11 +1,11 @@
-// Writes docs/public/playground/library.json: the sources of the library and of the parser it
-// reads patterns with, at their latest release, for the playground to load into PHP in the
+// Writes docs/public/playground/library.json: the sources of the library, of the parser it
+// reads patterns with and of regex-grammar, at their latest release, for the playground to load into PHP in the
 // browser. LIBRARY_FROM=<dir> takes them from local clones (<dir>/<repo>) instead.
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { owner } from './packages.mjs';
 
-const repos = ['RegularExpression', 'peg-parser'];
+const repos = ['RegularExpression', 'peg-parser', 'regex-grammar'];
 const local = process.env.LIBRARY_FROM;
 const target = new URL('../docs/public/playground/', import.meta.url);
 

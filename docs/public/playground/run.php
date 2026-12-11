@@ -6,7 +6,13 @@ declare(strict_types=1);
 // everything the page shows, as JSON.
 
 spl_autoload_register(static function (string $class): void {
-    foreach (['EugeneErg\\RegularExpression\\' => '/lib/RegularExpression/', 'EugeneErg\\PegParser\\' => '/lib/peg-parser/'] as $prefix => $dir) {
+    $roots = [
+        'EugeneErg\\RegularExpression\\' => '/lib/RegularExpression/',
+        'EugeneErg\\PegParser\\' => '/lib/peg-parser/',
+        'EugeneErg\\RegexGrammar\\' => '/lib/regex-grammar/',
+    ];
+
+    foreach ($roots as $prefix => $dir) {
         if (str_starts_with($class, $prefix)) {
             $file = $dir . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
 
@@ -68,6 +74,36 @@ $section('tree', static fn () => [
     'minLength' => $regex->minLength(),
     'maxLength' => $regex->maxLength(),
 ]);
+
+// the grammar's check against PCRE takes a while: only when its tab is open
+$grammarAsked = is_file('/input/grammar') && file_get_contents('/input/grammar') === '1';
+
+$grammarAsked && $section('grammar', static function () use ($regex, $subject): array {
+    // the tree as an outline: one node a line, its text after it
+    $outline = static function (EugeneErg\PegParser\Nodes\Node $node, int $depth) use (&$outline): string {
+        $line = str_repeat('  ', $depth) . $node->name . ' ' . json_encode($node->text, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
+
+        foreach ($node->children as $child) {
+            if ($child instanceof EugeneErg\PegParser\Nodes\Node) {
+                $line .= $outline($child, $depth + 1);
+            }
+        }
+
+        return $line;
+    };
+    $grammar = EugeneErg\RegexGrammar\RegexGrammar::from($regex);
+    $result = ['rules' => array_keys($grammar->rules), 'mismatches' => EugeneErg\RegexGrammar\RegexGrammar::mismatches($regex, 30)];
+
+    if ($subject !== '') {
+        try {
+            $result['tree'] = $outline((new EugeneErg\PegParser\Parser($grammar))->parse($subject), 0);
+        } catch (EugeneErg\PegParser\Exceptions\ParseException $exception) {
+            $result['parseError'] = $exception->getMessage();
+        }
+    }
+
+    return $result;
+});
 
 if ($subject !== '') {
     $section('match', static function () use ($regex, $subject): array {
