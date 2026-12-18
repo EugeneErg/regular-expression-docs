@@ -30,6 +30,8 @@ use EugeneErg\RegularExpression\Lint\Linter;
 use EugeneErg\RegularExpression\Generation\StringGenerator;
 use EugeneErg\RegularExpression\Explain\Explainer;
 use EugeneErg\RegularExpression\RegularExpression;
+use EugeneErg\RegularExpression\Ecma262\Translator;
+use EugeneErg\RegularExpression\Ecma262\UntranslatableException;
 
 $pattern = (string) file_get_contents('/input/pattern');
 $subject = (string) file_get_contents('/input/subject');
@@ -70,7 +72,34 @@ $section('generate', static function () use ($regex): array {
         }
     }
 
-    return ['matching' => (new StringGenerator())->generateMany($regex, 5), 'near' => $near];
+    try {
+        $simplest = (new StringGenerator())->simplest($regex);
+    } catch (Throwable) {
+        $simplest = null;
+    }
+
+    return ['simplest' => $simplest, 'matching' => (new StringGenerator())->generateMany($regex, 5), 'near' => $near];
+});
+$section('ecma', static function () use ($regex, $subject): array {
+    try {
+        $translation = (new Translator())->fromPcre($regex);
+    } catch (UntranslatableException $exception) {
+        return ['issues' => array_map(static fn ($issue) => [
+            'offset' => $issue->offset,
+            'length' => $issue->length,
+            'construct' => $issue->construct,
+            'kind' => $issue->kind->value,
+            'reason' => $issue->reason,
+        ], $exception->issues), 'source' => $regex->pattern];
+    }
+
+    return [
+        'pattern' => $translation->pattern,
+        'unicodeOnly' => $translation->unicodeOnly,
+        'needsLookbehind' => $translation->needsLookbehind,
+        // what preg_match says of the subject, for the page to set beside what the browser's RegExp says
+        'pcre' => $subject === '' ? null : $regex->matches($subject),
+    ];
 });
 $section('redos', static fn () => array_map(static fn ($v) => (array) $v, (new Detector())->find($regex, 1.0)));
 $section('pcre', static fn () => ['needs' => (new Requirements())->of($regex), 'minimum' => (new Requirements())->minimum($regex)]);

@@ -29,6 +29,7 @@ export default defineConfig({
             { text: 'Matching and replacing', link: '/guide/matching' },
             { text: 'The syntax tree', link: '/guide/syntax-tree' },
             { text: 'Analysing patterns', link: '/guide/analysing' },
+            { text: 'JavaScript and JSON Schema', link: '/guide/ecmascript' },
             { text: 'Recipes', link: '/guide/recipes' },
             { text: 'Comparison', link: '/guide/comparison' },
           ],

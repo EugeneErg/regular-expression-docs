@@ -1,14 +1,29 @@
 # Generating strings
 
-Three methods, all on `RegularExpression`:
+The methods of `Generation\StringGenerator`, each given the `RegularExpression`:
 
 | Method | Gives |
 |---|---|
-| `generate(?int $minLength, ?int $maxLength)` | one string the whole pattern matches |
-| `generateNonMatching(?int $minLength, ?int $maxLength)` | one string it does not match |
-| `generateMany(int $count, ?int $minLength, ?int $maxLength, bool $matching = true)` | `$count` different strings, matching or not |
+| `generate($regex, ?int $minLength, ?int $maxLength)` | one string the whole pattern matches |
+| `generateNonMatching($regex, ?int $minLength, ?int $maxLength)` | one string it does not match |
+| `generateContaining($regex, ?int $minLength, ?int $maxLength)` | one string the pattern finds a match in, as `preg_match()` searches |
+| `generateMany($regex, int $count, ?int $minLength, ?int $maxLength, bool $matching = true)` | `$count` different strings, matching or not |
+| `simplest($regex)` | the simplest matching string, the same every time: for people to read |
 
-Each takes an optional `StringGenerator $generator` as its last argument (see [settings](#settings)). Every string is matched against the whole pattern by PCRE before it is returned; when none is found, `RegularExpressionException` says why.
+The generator's own settings are in its constructor (see [settings](#settings)). Every string is matched against the whole pattern by PCRE before it is returned; when none is found, `Generation\NoStringFoundException` says why.
+
+## The simplest string
+
+```php
+(new StringGenerator())->simplest(RegularExpression::fromPattern('/^[A-Z]{3}-\d{4}$/'));   // "AAA-0000", every time
+```
+
+For an example in documentation or in an error message, where a random string would change every run and
+read worse: the first branch, the fewest repeats, the plainest character of each class (a small letter, a
+capital, a digit, other printable ASCII, then a small letter beyond ASCII, the lowest), the case as written.
+Where a lookaround or a backreference refuses that string, the search goes on with a fixed seed. A test holds
+the string of each of 671 real patterns, so it does not change within 3.x. A pattern that cannot match
+(`[^\s\S]`, `a(?!a)a`) throws `NoStringFoundException`.
 
 ## How a string is made
 
@@ -78,7 +93,7 @@ Every string is checked with `preg_match()` before it is returned. The lengths c
 ```php
 (new StringGenerator())->generateMany(RegularExpression::fromPattern('/[a-c]{2}/'), 9);   // all nine, in random order
 (new StringGenerator())->generateMany(RegularExpression::fromPattern('/a|b/'), 3);
-// RegularExpressionException: Only 2 different strings matching /a|b/ were found, 3 were wanted.
+// NoStringFoundException: Only 2 different strings matching /a|b/ were found, 3 were wanted.
 ```
 
 `generateMany()` stops when `attempts` strings in a row repeat ones it already has, and says how many it found.
