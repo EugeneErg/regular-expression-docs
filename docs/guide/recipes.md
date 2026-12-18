@@ -71,7 +71,7 @@ An [Assert](https://eugeneerg.github.io/assert-docs/) rule with a pattern can be
 use EugeneErg\Assert\Assert;
 use EugeneErg\RegularExpression\Generation\StringGenerator;
 
-$rule = Assert::key('sku')->isString()->matchesRegularExpression(Sku::PATTERN);
+$rule = Assert::key('sku')->isString()->regex(Sku::PATTERN);
 $pattern = RegularExpression::fromPattern(Sku::PATTERN);
 
 foreach ((new StringGenerator())->generateMany($pattern, 20) as $sku) {

@@ -19,6 +19,7 @@ const tabs = [
   ['generate', 'Generate'],
   ['match', 'Match'],
   ['redos', 'ReDoS'],
+  ['ecma', 'JavaScript'],
   ['tree', 'Groups'],
   ['pcre', 'PCRE versions'],
   ['grammar', 'Grammar'],
@@ -35,6 +36,49 @@ function example() {
 }
 
 const section = computed(() => result.value?.[tab.value]);
+
+// the translation run by this browser's own RegExp, beside what preg_match said
+const browser = computed(() => {
+  const ecma = result.value?.ecma;
+
+  if (!ecma?.pattern || !subject.value) {
+    return null;
+  }
+
+  try {
+    return new RegExp(ecma.pattern, 'u').test(subject.value);
+  } catch (error) {
+    return error.message;
+  }
+});
+
+// the pattern without its delimiters, with each refused construct marked
+const marked = computed(() => {
+  const issues = result.value?.ecma?.issues;
+
+  if (!issues?.length) {
+    return [];
+  }
+
+  // offsets count code points of the pattern without delimiters
+  const source = [...result.value.ecma.source];
+  const parts = [];
+  let at = 0;
+
+  for (const issue of issues) {
+    if (issue.offset < at) {
+      continue;
+    }
+
+    parts.push({ text: source.slice(at, issue.offset).join(''), issue: false });
+    parts.push({ text: source.slice(issue.offset, issue.offset + issue.length).join(''), issue: true });
+    at = issue.offset + issue.length;
+  }
+
+  parts.push({ text: source.slice(at).join(''), issue: false });
+
+  return parts;
+});
 
 async function boot() {
   const [{ PHP, loadPHPRuntime }, { getPHPLoaderModule }] = await Promise.all([
@@ -140,6 +184,8 @@ onMounted(async () => {
       </div>
 
       <div v-else-if="tab === 'generate'">
+        <h4>Simplest, for people to read</h4>
+        <pre>{{ section?.simplest === null ? '— no string found' : JSON.stringify(section?.simplest) }}</pre>
         <h4>Matching</h4>
         <pre>{{ section?.matching?.map((s) => JSON.stringify(s)).join('\n') }}</pre>
         <h4>Near misses</h4>
@@ -161,6 +207,28 @@ onMounted(async () => {
           <p><strong>{{ v.kind }}</strong> at <code>{{ v.part }}</code>: {{ v.reason }}. Avoided with <code>{{ v.fix }}</code>.</p>
           <pre>{{ JSON.stringify(v.attack.length > 80 ? v.attack.slice(0, 40) + '…' + v.attack.slice(-20) : v.attack) }} ({{ v.attack.length }} characters)</pre>
         </div>
+      </div>
+
+      <div v-else-if="tab === 'ecma'">
+        <template v-if="section?.pattern !== undefined">
+          <p>The same pattern in ECMA-262, for JavaScript and JSON Schema: <code>new RegExp(…, 'u')</code></p>
+          <pre>{{ section.pattern }}</pre>
+          <p>
+            <span v-if="section.unicodeOnly">Needs the <code>u</code> flag. </span>
+            <span v-if="section.needsLookbehind">Uses lookbehind (Safari 16.4 and later). </span>
+          </p>
+          <p v-if="browser !== null">
+            On the subject: PHP {{ section.pcre ? 'matches' : 'does not match' }},
+            this browser {{ browser === true ? 'matches' : browser === false ? 'does not match' : 'fails: ' + browser }}.
+          </p>
+        </template>
+        <template v-else-if="section?.issues">
+          <p>No ECMA-262 equivalent. What stands in the way:</p>
+          <pre><template v-for="(part, i) in marked" :key="i"><mark v-if="part.issue">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></pre>
+          <ul>
+            <li v-for="(issue, i) in section.issues" :key="i"><code>{{ issue.construct }}</code> ({{ issue.kind }}): {{ issue.reason }}</li>
+          </ul>
+        </template>
       </div>
 
       <div v-else-if="tab === 'tree'">
@@ -214,4 +282,5 @@ strong.error { color: var(--vp-c-danger-1); }
 button.link { color: var(--vp-c-brand-1); text-decoration: underline; }
 strong.warning { color: var(--vp-c-warning-1); }
 strong.info { color: var(--vp-c-text-2); }
+mark { background: var(--vp-c-danger-soft); color: inherit; border-radius: 3px; }
 </style>
