@@ -23,8 +23,8 @@ The syntax tree of the pattern is walked with random choices: a branch of an alt
 Characters come from printable ASCII first, then from the rest of Latin-1 or, with the `u` modifier, Unicode, when a class (`\p{Cyrillic}`, `[^\x00-\x7f]`) allows nothing simpler:
 
 ```php
-RegularExpression::fromPattern('/\p{Cyrillic}{4,6}/u')->generate();     // e.g. "ѭАѽєӟЗ"
-RegularExpression::fromPattern('/<(?<tag>[a-z]+)>[^<]*<\/\k<tag>>/')->generate();   // e.g. "<eelwushe>lmv1</eelwushe>"
+(new StringGenerator())->generate(RegularExpression::fromPattern('/\p{Cyrillic}{4,6}/u'));     // e.g. "ѭАѽєӟЗ"
+(new StringGenerator())->generate(RegularExpression::fromPattern('/<(?<tag>[a-z]+)>[^<]*<\/\k<tag>>/'));   // e.g. "<eelwushe>lmv1</eelwushe>"
 ```
 
 ## Lengths
@@ -32,9 +32,9 @@ RegularExpression::fromPattern('/<(?<tag>[a-z]+)>[^<]*<\/\k<tag>>/')->generate()
 ```php
 $username = RegularExpression::fromPattern('/[a-z][a-z0-9_]{2,15}/');
 
-$username->generate(minLength: 16, maxLength: 16);   // e.g. "efehgezbxr5615ph"
-$username->generate(maxLength: 5);                   // 3 to 5 characters
-RegularExpression::fromPattern('/\((?:[^()]|(?R))*\)/')->generate(10, 10);   // e.g. "(Tv!zI1vg)"
+(new StringGenerator())->generate($username, minLength: 16, maxLength: 16);   // e.g. "efehgezbxr5615ph"
+(new StringGenerator())->generate($username, maxLength: 5);                   // 3 to 5 characters
+(new StringGenerator())->generate(RegularExpression::fromPattern('/\((?:[^()]|(?R))*\)/'), 10, 10);   // e.g. "(Tv!zI1vg)"
 ```
 
 Lengths are in characters: code points with the `u` modifier, bytes without. The generator does not make strings and throw away the wrong ones: it picks a length between the bounds, then branches and repeat counts so that the parts add up to it. Subroutine calls and backreferences count with the lengths of their groups.
@@ -42,7 +42,7 @@ Lengths are in characters: code points with the `u` modifier, bytes without. The
 A length the pattern cannot have is refused before any attempt:
 
 ```php
-RegularExpression::fromPattern('/\d{2}/')->generate(5);
+(new StringGenerator())->generate(RegularExpression::fromPattern('/\d{2}/'), 5);
 // RegularExpressionException: No string matching /\d{2}/ of length 5 or more can exist:
 // its strings have 2 to 2 characters.
 ```
@@ -54,7 +54,7 @@ When the lengths are only known roughly — `(?:ab)+` cannot have 3 characters, 
 ```php
 $phone = RegularExpression::fromPattern('/\+\d{1,3} \d{3} \d{3}-\d{2}-\d{2}/');
 
-$phone->generateMany(5, matching: false);
+(new StringGenerator())->generateMany($phone, 5, matching: false);
 // e.g. "+46 004 840-1-57", "+979 50a9 496-06-79", "+6 548 6P00-01-01", "+14 375 15785-11", "vv\"\f+D"
 ```
 
@@ -67,7 +67,7 @@ A pattern that matches every string, such as `/.*/s`, has no non-matching string
 Some patterns are written for `preg_match()` to find something inside a text, and no string matches them as a whole: `(And|Or)(?=[A-Z])` wants a capital letter after the match. `generateContaining()` makes a string the pattern finds a match in — a leading lookbehind and a trailing lookahead become text around the match:
 
 ```php
-RegularExpression::fromPattern('/(And|Or)(?=[A-Z])/')->generateContaining();
+(new StringGenerator())->generateContaining(RegularExpression::fromPattern('/(And|Or)(?=[A-Z])/'));
 // e.g. "OrO", "OrP", "AndN"
 ```
 
@@ -76,8 +76,8 @@ Every string is checked with `preg_match()` before it is returned. The lengths c
 ## Many different strings
 
 ```php
-RegularExpression::fromPattern('/[a-c]{2}/')->generateMany(9);   // all nine, in random order
-RegularExpression::fromPattern('/a|b/')->generateMany(3);
+(new StringGenerator())->generateMany(RegularExpression::fromPattern('/[a-c]{2}/'), 9);   // all nine, in random order
+(new StringGenerator())->generateMany(RegularExpression::fromPattern('/a|b/'), 3);
 // RegularExpressionException: Only 2 different strings matching /a|b/ were found, 3 were wanted.
 ```
 
@@ -95,7 +95,7 @@ $generator = new StringGenerator(
     maxLength: 100_000,   // the longest string in bytes: (a{1000}){1000} is given up (default 100 000)
 );
 
-$pattern->generate(generator: $generator);
+$generator->generate($pattern);
 ```
 
 A length you ask for overrides `maxRepetition`: `generate(minLength: 200)` on `\d+` makes 200 digits.

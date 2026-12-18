@@ -69,12 +69,12 @@ composer/pcre is the standard choice for a safer `preg_*` — Composer itself de
 |---|---|---|
 | Syntax tree of PCRE2 | yes, immutable nodes | yes, immutable nodes |
 | Checked against PCRE | the whole PCRE2 test suite: groups, every subject matched by the pattern written back | compile verdicts on the PCRE2 test suite, matches on 212 patterns |
-| Pattern in words | `explain()` | yes |
-| ReDoS | `findReDoS()`: reported only when PCRE itself gives up on the input built, which is returned | yes |
-| PCRE versions | `pcreRequirements()`: the release each piece of syntax needs, 10.23–10.47, checked against PCRE2 10.42 on the suite | validation as a chosen release would |
+| Pattern in words | `Explainer` | yes |
+| ReDoS | `ReDoS\Detector`: reported only when PCRE itself gives up on the input built, which is returned | yes |
+| PCRE versions | `Pcre\Requirements`: the release each piece of syntax needs, 10.23–10.47, checked against PCRE2 10.42 on the suite | validation as a chosen release would |
 | PHPStan | invalid patterns, unknown groups, ReDoS, types of matches | yes |
-| Lint rules | `lint()`: 35 rules, each tested on the PCRE2 suite and real patterns; in PHPStan and Psalm; `vendor/bin/regex lint` for one pattern, `vendor/bin/regex scan` for a codebase, as text, JSON or GitHub annotations | 57 rules on patterns; a CLI that scans code, with five report formats; PHPStan |
-| Optimising | `optimize()`: each rewrite checked by PCRE on strings made from both patterns | each rewrite proven equal by automata |
+| Lint rules | `Linter`: 35 rules, your own added, any left out, each tested on the PCRE2 suite and real patterns; in PHPStan and Psalm; `vendor/bin/regex lint` for one pattern, `vendor/bin/regex scan` for a codebase, as text, JSON or GitHub annotations | 57 rules on patterns; a CLI that scans code, with five report formats; PHPStan |
+| Optimising | `Optimizer`: each rewrite checked by PCRE on strings made from both patterns | each rewrite proven equal by automata |
 | Laravel, Symfony | their patterns in routes, validation rules and constraints, checked through PHPStan and Psalm | packages of their own |
 | Psalm | a plugin: invalid patterns, ReDoS, lint, Laravel and Symfony, types of groups | yes |
 | Rector | optimizing patterns, plain text to `str_replace()` and `explode()` | yes |

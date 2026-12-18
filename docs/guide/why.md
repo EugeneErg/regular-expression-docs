@@ -6,12 +6,13 @@ This library turns the pattern into the inputs:
 
 ```php
 use EugeneErg\RegularExpression\RegularExpression;
+use EugeneErg\RegularExpression\Generation\StringGenerator;
 
 $sku = RegularExpression::fromPattern('/[A-Z]{3}-\d{4}/');
 
-$sku->generate();                         // e.g. "GEE-0403"
-$sku->generateMany(20);                   // twenty different SKUs
-$sku->generateMany(20, matching: false);  // twenty near misses, e.g. "FCN9867", "YQO8-68", "IMJ4-282", "EEL-403["
+(new StringGenerator())->generate($sku);                         // e.g. "GEE-0403"
+(new StringGenerator())->generateMany($sku, 20);                   // twenty different SKUs
+(new StringGenerator())->generateMany($sku, 20, matching: false);  // twenty near misses, e.g. "FCN9867", "YQO8-68", "IMJ4-282", "EEL-403["
 ```
 
 What sets it apart:

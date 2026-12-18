@@ -1,9 +1,13 @@
 # Analysing patterns
 
+Each analysis is a class that takes the pattern: `Explain\Explainer`, `Pcre\Requirements`, `ReDoS\Detector`,
+`Lint\Linter` and `Optimize\Optimizer`, all under `EugeneErg\RegularExpression\`. Since 3.0 none of them is a
+method of `RegularExpression`.
+
 ## In plain words
 
 ```php
-RegularExpression::fromPattern('/^(?<y>\d{4})-(\d\d)$/m')->explain();
+(new Explainer())->explain(RegularExpression::fromPattern('/^(?<y>\d{4})-(\d\d)$/m'));
 ```
 
 ```
@@ -21,7 +25,7 @@ One part per line, nested as the pattern is. The `m` and `s` modes, including th
 ## ReDoS
 
 ```php
-$found = RegularExpression::fromPattern('/^(a+)+$/')->findReDoS();
+$found = (new Detector())->find(RegularExpression::fromPattern('/^(a+)+$/'));
 
 $found[0]->kind;     // "exponential" (or "polynomial")
 $found[0]->part;     // "(a+)+"
@@ -39,17 +43,17 @@ PHP builds bring different PCRE2 releases; a pattern written on one may not comp
 ```php
 $pattern = RegularExpression::fromPattern('/(*pla:a)(?<n>a){2,}+\g<n>/');
 
-$pattern->pcreRequirements();
+(new Requirements())->of($pattern);
 // ['alphabetic assertion names: (*pla:…), (*atomic:…)' => '10.33']
-$pattern->minimumPcreVersion();   // "10.33"
+(new Requirements())->minimum($pattern);   // "10.33"
 ```
 
-The syntax a release brought, from 10.23 to 10.47, the newest first; `minimumPcreVersion()` is `"10.30"` for a pattern that needs nothing newer. It is checked against a real PCRE2 10.42 on the PCRE2 test suite, both ways: each pattern it says needs a release after 10.42 is one 10.42 refuses to compile, and each pattern 10.42 refuses is one it says needs a later release.
+The syntax a release brought, from 10.23 to 10.47, the newest first; `minimum()` is `"10.30"` for a pattern that needs nothing newer. It is checked against a real PCRE2 10.42 on the PCRE2 test suite, both ways: each pattern it says needs a release after 10.42 is one 10.42 refuses to compile, and each pattern 10.42 refuses is one it says needs a later release.
 
 ## Lint
 
 ```php
-foreach (RegularExpression::fromPattern('/^(?:jpe?g|png|gif)$|[A-z]+\.[jpg|png]/')->lint() as $finding) {
+foreach (Linter::default()->lint(RegularExpression::fromPattern('/^(?:jpe?g|png|gif)$|[A-z]+\.[jpg|png]/')) as $finding) {
     echo "$finding->severity $finding->rule: $finding->part → $finding->fix\n";
 }
 // warning class.suspiciousRange: A-z → A-Za-z
@@ -72,7 +76,7 @@ Each `Finding` has the `rule`, a `severity`, a `message` in plain English, the `
 ## Optimize
 
 ```php
-$o = RegularExpression::fromPattern('/(?:[0-9][0-9][0-9][0-9])-(?:a|b)/i')->optimize();
+$o = Optimizer::default()->optimize(RegularExpression::fromPattern('/(?:[0-9][0-9][0-9][0-9])-(?:a|b)/i'));
 
 $o->optimized;   // /\d{4}-[ab]/i
 $o->changes;     // ['[0-9] becomes \d', '\d\d\d\d becomes \d{4}', '(?:\d{4}) becomes \d{4}', 'a|b becomes [ab]', …]
