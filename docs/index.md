@@ -18,7 +18,7 @@ hero:
 
 features:
   - title: Matching strings
-    details: RegularExpression::fromPattern('/[A-Z]{3}-\d{4}/')->generate() gives something like "GEE-0403". Seed the generator and the same strings come back every run.
+    details: (new StringGenerator())->generate(RegularExpression::fromPattern('/[A-Z]{3}-\d{4}/')) gives something like "GEE-0403". Seed the generator and the same strings come back every run.
   - title: The length you ask for
     details: generate(minLength 8, maxLength 12). Branches and repeat counts are chosen so the parts add up; a length the pattern cannot have is refused at once, with the lengths it can.
   - title: Near misses

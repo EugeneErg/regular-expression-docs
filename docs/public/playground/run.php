@@ -23,6 +23,12 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
+use EugeneErg\RegularExpression\ReDoS\Detector;
+use EugeneErg\RegularExpression\Pcre\Requirements;
+use EugeneErg\RegularExpression\Optimize\Optimizer;
+use EugeneErg\RegularExpression\Lint\Linter;
+use EugeneErg\RegularExpression\Generation\StringGenerator;
+use EugeneErg\RegularExpression\Explain\Explainer;
 use EugeneErg\RegularExpression\RegularExpression;
 
 $pattern = (string) file_get_contents('/input/pattern');
@@ -46,10 +52,10 @@ try {
     return;
 }
 
-$section('explain', static fn () => $regex->explain());
-$section('lint', static fn () => array_map(static fn ($finding) => (array) $finding, $regex->lint(0.5)));
+$section('explain', static fn () => (new Explainer())->explain($regex));
+$section('lint', static fn () => array_map(static fn ($finding) => (array) $finding, Linter::default()->lint($regex, 0.5)));
 $section('optimize', static function () use ($regex): array {
-    $optimization = $regex->optimize();
+    $optimization = Optimizer::default()->optimize($regex);
 
     return ['pattern' => (string) $optimization->optimized, 'changes' => $optimization->changes];
 });
@@ -58,16 +64,16 @@ $section('generate', static function () use ($regex): array {
 
     for ($i = 0; $i < 5; ++$i) {
         try {
-            $near[] = $regex->generateNonMatching();
+            $near[] = (new StringGenerator())->generateNonMatching($regex);
         } catch (Throwable) {
             break;
         }
     }
 
-    return ['matching' => $regex->generateMany(5), 'near' => $near];
+    return ['matching' => (new StringGenerator())->generateMany($regex, 5), 'near' => $near];
 });
-$section('redos', static fn () => array_map(static fn ($v) => (array) $v, $regex->findReDoS(1.0)));
-$section('pcre', static fn () => ['needs' => $regex->pcreRequirements(), 'minimum' => $regex->minimumPcreVersion()]);
+$section('redos', static fn () => array_map(static fn ($v) => (array) $v, (new Detector())->find($regex, 1.0)));
+$section('pcre', static fn () => ['needs' => (new Requirements())->of($regex), 'minimum' => (new Requirements())->minimum($regex)]);
 $section('tree', static fn () => [
     'normalized' => (string) $regex->normalize(),
     'groups' => $regex->groups(),

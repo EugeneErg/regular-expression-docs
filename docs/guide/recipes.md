@@ -22,11 +22,11 @@ final class SkuTest extends TestCase
         $generator = new StringGenerator(randomizer: new Randomizer(new Mt19937(1)));   // the same cases every run
         $pattern = RegularExpression::fromPattern(Sku::PATTERN);
 
-        foreach ($pattern->generateMany(25, generator: $generator) as $sku) {
+        foreach ($generator->generateMany($pattern, 25) as $sku) {
             yield "valid $sku" => [$sku, true];
         }
 
-        foreach ($pattern->generateMany(25, matching: false, generator: $generator) as $sku) {
+        foreach ($generator->generateMany($pattern, 25, matching: false) as $sku) {
             yield 'invalid ' . json_encode($sku) => [$sku, false];
         }
     }
@@ -46,7 +46,7 @@ Strings are matched as a whole, the way a validator should match them. A validat
 ```php
 const SKU = '/[A-Z]{3}-\d{4}/';   // no ^ and $
 
-foreach (RegularExpression::fromPattern(SKU)->generateMany(25, matching: false) as $invalid) {
+foreach ((new StringGenerator())->generateMany(RegularExpression::fromPattern(SKU), 25, matching: false) as $invalid) {
     self::assertSame(0, preg_match(SKU, $invalid), $invalid);   // fails for "\IOS-9733": the anchors are missing
 }
 ```
@@ -58,9 +58,9 @@ When a form also limits the length, test the edges directly:
 ```php
 $username = RegularExpression::fromPattern('/^[a-z][a-z0-9_]*$/');
 
-$username->generate(minLength: 3, maxLength: 3);     // the shortest allowed
-$username->generate(minLength: 16, maxLength: 16);   // the longest allowed
-$username->generate(minLength: 17, maxLength: 17);   // one too long: the length rule must reject it
+(new StringGenerator())->generate($username, minLength: 3, maxLength: 3);     // the shortest allowed
+(new StringGenerator())->generate($username, minLength: 16, maxLength: 16);   // the longest allowed
+(new StringGenerator())->generate($username, minLength: 17, maxLength: 17);   // one too long: the length rule must reject it
 ```
 
 ## Rules of eugene-erg/assert
@@ -69,15 +69,16 @@ An [Assert](https://eugeneerg.github.io/assert-docs/) rule with a pattern can be
 
 ```php
 use EugeneErg\Assert\Assert;
+use EugeneErg\RegularExpression\Generation\StringGenerator;
 
 $rule = Assert::key('sku')->isString()->matchesRegularExpression(Sku::PATTERN);
 $pattern = RegularExpression::fromPattern(Sku::PATTERN);
 
-foreach ($pattern->generateMany(20) as $sku) {
+foreach ((new StringGenerator())->generateMany($pattern, 20) as $sku) {
     self::assertTrue($rule->validate(['sku' => $sku]));
 }
 
-foreach ($pattern->generateMany(20, matching: false) as $sku) {
+foreach ((new StringGenerator())->generateMany($pattern, 20, matching: false) as $sku) {
     self::assertFalse($rule->validate(['sku' => $sku]));
 }
 ```
@@ -89,7 +90,7 @@ Fixtures for codes that Faker has no formatter for:
 ```php
 $order = RegularExpression::fromPattern('/ORD-\d{4}-[A-Z0-9]{6}/');
 
-$numbers = $order->generateMany(1000);   // a thousand different order numbers
+$numbers = (new StringGenerator())->generateMany($order, 1000);   // a thousand different order numbers
 ```
 
 ## Does the pattern allow what you think?
@@ -101,13 +102,13 @@ $iban = RegularExpression::fromPattern('/[A-Z]{2}\d{2}[A-Z0-9]{11,30}/');
 
 $iban->minLength();   // 15
 $iban->maxLength();   // 34
-$iban->generate(minLength: 34, maxLength: 34);   // the longest it accepts
+(new StringGenerator())->generate($iban, minLength: 34, maxLength: 34);   // the longest it accepts
 ```
 
 ## A pattern that should match nothing
 
 ```php
-RegularExpression::fromPattern('/a^b/')->generate();
+(new StringGenerator())->generate(RegularExpression::fromPattern('/a^b/'));
 // RegularExpressionException: No string matching /a^b/ was found in 100 attempts.
 ```
 

@@ -23,10 +23,10 @@ The pattern compiles when the object is made: an invalid one, or an unknown modi
 ## Strings for a test
 
 ```php
-$username->generate();                              // e.g. "efehgezbxr5615ph"
-$username->generate(minLength: 3, maxLength: 3);    // e.g. "efe": the shortest
-$username->generateMany(5);                         // five different usernames
-$username->generateNonMatching();                   // e.g. "hm07eJtajfl"
+(new StringGenerator())->generate($username);                              // e.g. "efehgezbxr5615ph"
+(new StringGenerator())->generate($username, minLength: 3, maxLength: 3);    // e.g. "efe": the shortest
+(new StringGenerator())->generateMany($username, 5);                         // five different usernames
+(new StringGenerator())->generateNonMatching($username);                   // e.g. "hm07eJtajfl"
 ```
 
 "Matching" means **as a whole**: the pattern matches the entire string, as if it were written `\A(?:…)\z`. A non-matching string may still contain a match — `"z1o5b\"pmh8980"` starts with one — which is exactly what an unanchored validator lets through.
@@ -38,11 +38,11 @@ public static function usernames(): iterable
 {
     $pattern = RegularExpression::fromPattern(User::USERNAME_PATTERN);
 
-    foreach ($pattern->generateMany(20) as $valid) {
+    foreach ((new StringGenerator())->generateMany($pattern, 20) as $valid) {
         yield $valid => [$valid, true];
     }
 
-    foreach ($pattern->generateMany(20, matching: false) as $invalid) {
+    foreach ((new StringGenerator())->generateMany($pattern, 20, matching: false) as $invalid) {
         yield $invalid => [$invalid, false];
     }
 }
@@ -63,7 +63,7 @@ use Random\Randomizer;
 
 $generator = new StringGenerator(randomizer: new Randomizer(new Mt19937(42)));
 
-$username->generate(generator: $generator);   // "vbpq5fb", every time
+$generator->generate($username);   // "vbpq5fb", every time
 ```
 
 ## Matching
