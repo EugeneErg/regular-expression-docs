@@ -1,13 +1,11 @@
-# Builds the site and publishes it to GitHub Pages: on every push to main, by hand, and every
-# night, so the package pages follow the readmes of their repositories.
+# Publishes the old site's addresses to GitHub Pages, each sending the reader to the same page of
+# https://eugeneerg.github.io/docs/regex/, where the documentation lives now.
 name: Deploy
 
 on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: '17 3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -27,15 +25,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - run: node redirects.mjs
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
-          path: docs/.vitepress/dist
+          path: site
 
   deploy:
     if: github.event_name != 'pull_request'
