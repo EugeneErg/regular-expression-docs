@@ -2,7 +2,7 @@
 
 A PCRE pattern from PHP, written in ECMA-262 so that it matches the same strings in JavaScript: for the
 `pattern` of a JSON Schema or an OpenAPI document, for a form checked in the browser before PHP checks it
-again.
+again. And [the other way](#from-javascript-to-php): a pattern from a schema or from JavaScript, checked in PHP.
 
 ```php
 use EugeneErg\RegularExpression\Ecma262\Translator;
@@ -72,6 +72,36 @@ character (`.`, `[^a]`, `\W`, a byte above 0x7F) is refused with `IssueKind::Byt
 
 `new Translator(modifiers: true)` writes letters under `i` as ES2025 `(?i:…)` groups, for engines that have them.
 
+## From JavaScript to PHP
+
+`toPcre()` reads a pattern as `RegExp` reads it with its flags and writes it in PCRE:
+
+```php
+$translator = new Translator();
+
+$translator->toPcre('^\d+$');                          // /^[0-9]+$/Du
+$translator->toPcre('^[a-z]+$', 'i')->matches('ABC');   // true
+$translator->toPcre('(a)?b\1')->matches('b');           // true, as in JavaScript
+```
+
+The flags are `RegExp`'s: `i`, `m`, `s`, `u`, `v` and `y` change what matches, `d` and `g` do not; the default is
+`u`, as JSON Schema means it. The same differences are written out the other way:
+
+| ECMA-262 | Written in PCRE as |
+|---|---|
+| `\d`, `\w`, `\s` are ASCII (and JavaScript's spaces) | `[0-9]`, `[0-9A-Z_a-z]`, the space characters: PHP's `u` would make them Unicode |
+| `i` with `u`: simple case folding; without `u`: upper case, never a letter beyond ASCII to an ASCII one | the cases written out: `/k/iu` takes the Kelvin sign, `/k/i` does not |
+| `.`, `^`, `$` and `m` end lines at `\n`, `\r`, `\u2028`, `\u2029`; `$` is the end | those characters, and the `D` modifier |
+| `\b` over ASCII word characters | lookarounds |
+| a backreference to a group not set matches nothing | `(?(1)\g{1})`: PCRE would fail it |
+| `y` anchors where the search starts | the `A` modifier |
+
+A class of plain characters and ranges is written as you wrote it. A pattern `RegExp` refuses throws
+`InvalidPatternException`; what PCRE cannot do throws `UntranslatableException` with the same issues: a
+backreference to a group in a repeat (ECMA-262 clears it at each round, PCRE keeps it), a lookbehind whose branches
+differ in length, a property PCRE does not know, a group name beyond ASCII, the set operations of `v`, Annex B
+octal escapes and, without `u`, whatever takes half of a character beyond U+FFFF.
+
 ## How it is checked
 
 `Ecma262\DifferentialTest` translates the patterns of both corpora — 671 from real projects and the PCRE2 test
@@ -79,5 +109,9 @@ suite — and Node runs each translation on the suite's subjects and on generate
 strings, each also with a line break, a letter beyond ASCII and a character beyond U+FFFF around it: 2 490
 patterns, about 200 000 subjects, no difference from `preg_match()`.
 
+The other way, the same patterns read as ECMA-262 with and without `u`: 6 500 translated on 400 000 subjects,
+and every pattern `RegExp` refuses refused too. Case folding is checked against V8 for every character with a
+case.
+
 Unicode properties written as `\p{…}` follow the JavaScript engine's Unicode version, which may be newer than
-PCRE's: a character assigned since may differ.
+PCRE's, and case folding follows PHP's mbstring: a character assigned since may differ.
