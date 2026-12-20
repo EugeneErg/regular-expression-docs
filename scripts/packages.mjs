@@ -1,4 +1,4 @@
-// Every package of the family: the site takes its page from the readme of its repository.
+// Every package of the family, for the menus and the list of packages; each has its page in docs/packages/.
 export const owner = 'EugeneErg';
 
 export const groups = [

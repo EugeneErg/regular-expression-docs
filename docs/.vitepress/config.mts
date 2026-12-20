@@ -30,6 +30,7 @@ export default defineConfig({
             { text: 'The syntax tree', link: '/guide/syntax-tree' },
             { text: 'Analysing patterns', link: '/guide/analysing' },
             { text: 'JavaScript and JSON Schema', link: '/guide/ecmascript' },
+            { text: 'Upgrading', link: '/guide/upgrading' },
             { text: 'Recipes', link: '/guide/recipes' },
             { text: 'Comparison', link: '/guide/comparison' },
           ],

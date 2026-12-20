@@ -1,5 +1,5 @@
 # Builds the site and publishes it to GitHub Pages: on every push to main, by hand, and every
-# night, so the package pages follow the readmes of their repositories.
+# night, so the playground runs the latest release of each package.
 name: Deploy
 
 on:

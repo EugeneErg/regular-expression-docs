@@ -1,0 +1,638 @@
+---
+title: "eugene-erg/regular-expression"
+---
+
+<div v-pre>
+
+# regular-expression
+
+Random strings from PCRE patterns, for tests: strings a pattern matches, of the length you ask for, and
+strings it does not match — near misses that find the bugs in validation. It reads the whole PCRE2 syntax
+PHP uses (lookarounds, backreferences, recursion, conditionals, verbs) and finds a string for every
+pattern of the PCRE2 test suite that has one. Around it, patterns as objects: matching, replacing and
+splitting with exceptions instead of `preg_*`'s silent `false` and `null`, and the syntax tree of a pattern.
+
+**Documentation:** https://eugeneerg.github.io/regular-expression-docs/ — guides, recipes and a comparison
+with composer/pcre, spatie/regex, T-Regx, PHPRegex and ReverseRegex.
+
+```bash
+composer require eugene-erg/regular-expression
+```
+
+```php
+use EugeneErg\RegularExpression\Generation\StringGenerator;
+use EugeneErg\RegularExpression\RegularExpression;
+
+$username = RegularExpression::fromPattern('/[a-z][a-z0-9_]{2,15}/');
+$strings = new StringGenerator();
+
+$strings->generate($username);                            // e.g. "efehgezbxr5615ph"
+$strings->generate($username, minLength: 3, maxLength: 3);  // e.g. "efe"
+$strings->generateMany($username, 5, matching: false);      // e.g. ["_f2", "]1K", "hm07eJtajfl", …]: none is a username as a whole
+$username->matches('bob_42');                             // true
+```
+
+The pattern is the object, the tools take it: `StringGenerator`, `Lint\Linter`, `Optimize\Optimizer`,
+`ReDoS\Detector`, `Explain\Explainer`, `Pcre\Requirements`. Each is a class of its own, with what it can be
+given — rules, passes, a random source — and none is a method of the pattern.
+
+## Generating strings
+
+```php
+use EugeneErg\RegularExpression\Generation\StringGenerator;
+use EugeneErg\RegularExpression\RegularExpression;
+
+(new StringGenerator())->generate(RegularExpression::fromPattern('/[A-Z]\d{2,4}-(?<w>[a-z]+)=\k<w>/'));   // "K738-qix=qix"
+
+$generator = new StringGenerator(
+    maxRepetition: 3,                                        // a+ gives 1 to 4 letters
+    randomizer: new Random\Randomizer(new Random\Engine\Mt19937(42)),   // the same strings every run
+);
+$generator->generate(RegularExpression::fromPattern('/\p{Cyrillic}+/u'));
+```
+
+A string the whole pattern matches: the tree is walked with random choices (a branch, a repeat count, a
+character of a class), backreferences repeat what their group made, subroutine calls and recursion make the
+group again, conditionals follow their condition. Characters come from printable ASCII first, then from the
+rest of Latin-1 or Unicode when a class (`\p{Linear_B}`, `[^\x00-\x7f]`) allows none of those.
+
+Lookarounds, `\b`, `^` and `$` are checked where they stand, and a sequence that breaks one is made again;
+a positive lookbehind may also write its text over the end of what came before it, so `(?>.*)(?<=abcd)` or
+`([ab])...(?<=\1)z` is met at once. A branch with an end anchor that more text must follow (`(\s|$)` before
+`\w+`) is not taken. `(*ACCEPT)` ends the subroutine call or the match it is in. Every string is matched
+against the whole pattern before it is returned. A pattern no string matches as a whole (`a^b`, `(?<=a)b`,
+endless recursion) throws `Generation\NoStringFoundException` after `attempts` tries, and one longer than
+`maxLength` at once. On the PCRE2 test suite, a string is found for every one of the 1 378 patterns that some
+subject of the suite matches as a whole.
+
+### Patterns for searching
+
+A pattern made to search a text may match no string as a whole: `(And|Or)(?=[A-Z])` wants a letter after the
+match. `generateContaining()` makes a string the pattern finds a match in, as `preg_match()` searches — the
+lookaheads at its end and the lookbehinds at its start made into text around the match:
+
+```php
+(new StringGenerator())->generateContaining(RegularExpression::fromPattern('/(And|Or)(?=[A-Z])/'));   // e.g. "OrR"
+```
+
+### With Faker
+
+```php
+use EugeneErg\RegularExpression\Faker\RegularExpressionProvider;
+
+$faker->addProvider(new RegularExpressionProvider($faker));
+
+$faker->regex('/(?<w>[a-z]+)=\k<w>/');           // what regexify() cannot do
+$faker->regex('/\w+/', minLength: 12, maxLength: 12);
+$faker->regexNot('/[A-Z]{3}-\d{4}/');            // a near miss
+$faker->unique()->regex('/[a-z]{3}/');
+```
+
+`$faker->seed()` makes the strings repeat. `fakerphp/faker` is not a dependency: install it yourself.
+
+### The simplest string, for people to read
+
+```php
+(new StringGenerator())->simplest(RegularExpression::fromPattern('/^[A-Z]{3}-\d{4}$/'));   // "AAA-0000", every time
+```
+
+The first branch, the fewest repeats, the plainest character of each class — a small letter, a capital, a
+digit, other printable ASCII — and the case as written. Where a lookaround or a backreference refuses that
+string, the search goes on with a fixed seed and any character. No randomness: a pattern gives the same string
+every time and in every 3.x release, held by a test over 671 real patterns. For examples in documentation
+and in messages. A pattern that cannot match throws `Generation\NoStringFoundException`.
+
+### Length, several strings, strings that do not match
+
+```php
+$email = RegularExpression::fromPattern('/[a-z]+@[a-z]+\.com/');
+$strings = new StringGenerator();
+
+$strings->generate($email, minLength: 12, maxLength: 12);              // "luhcy@pz.com"
+$strings->generateMany($email, 5);                                     // five different addresses
+$strings->generateNonMatching($email);                                 // "n\"bd@tjtr.ofm": an address, a little broken
+$strings->generateMany($email, 5, minLength: 10, matching: false);     // five different non-addresses of 10 or more characters
+```
+
+Lengths are in characters: code points in UTF mode, bytes otherwise. With a length the walk aims at it: a length
+is picked between the bounds, and branches and repeat counts are picked so the parts add up to it. Subroutine
+calls and backreferences count with the lengths of their groups, so `/(..)\1/` is known to make only 4
+characters and asking it for 3 throws at once. On the PCRE2 test suite, every length a pattern was seen to make
+was hit.
+
+A non-matching string is most often a matching one with a character taken out, put in, changed or moved —
+a near miss, the kind that finds bugs in validation — and sometimes a random one, made from characters of the
+pattern and printable ASCII. A pattern that matches every string (`/.*/s`) throws after `attempts` tries.
+
+`generateMany()` returns different strings; when `attempts` strings in a row repeat ones already found
+(`/a|b/` has only two), it throws and says how many it found.
+
+### Checked against PCRE
+
+`PcreConformanceTest` reads the 3 000+ patterns of the PCRE2 test suite (see `tests/Fixtures`) as normal and as
+extended patterns, and checks every one the installed PCRE compiles against PCRE itself: the groups are
+PCRE's; the pattern written back compiles, reads back to itself and matches each of the suite's 6 600
+subjects exactly as the original; every match is within the computed lengths.
+
+The grammar is a PEG grammar of [eugene-erg/peg-parser](https://github.com/EugeneErg/peg-parser).
+
+## Matching and replacing
+
+```php
+use EugeneErg\RegularExpression\MatchResult;
+use EugeneErg\RegularExpression\RegularExpression;
+
+$date = RegularExpression::fromPattern('/(?<year>\d{4})-(?<month>\d\d)/');
+
+$match = $date->match('on 2026-12-03');   // MatchResult, or null when nothing matches
+$match->text();                           // '2026-12'
+$match->offset();                         // 3
+$match->group('year');                    // '2026'
+$match->groups();                         // [0 => '2026-12', 'year' => '2026', 1 => '2026', 'month' => '12', 2 => '12']
+
+$date->matches('2026-12');                                       // true
+$date->matchAll('2026-12, 2027-01');                             // list<MatchResult>
+$date->replace('2026-12', '$2/$1');                              // '12/2026'
+$date->replace('2026-12', fn (MatchResult $m): string => $m->group('month'), count: $count);   // '12', $count = 1
+$date->replace(['a' => '2026-12', 'b' => 'none'], '$1');         // ['a' => '2026', 'b' => 'none']
+$date->filter(['2026-12', 'none']);                              // [0 => '2026-12']
+(new RegularExpression(','))->split('a,b,,c', withoutEmpty: true);   // ['a', 'b', 'c']
+```
+
+- A match holds only the groups that took part in it: an optional group that did not is missing
+  (`group()` gives null, `has()` false), not `''`. `capture()` gives a group's text with its offset in bytes.
+- Every `preg_*` error — the backtrack limit, broken UTF-8 — throws `RegularExpressionException`; it is never
+  taken for "no match".
+- An invalid pattern or modifier throws `InvalidPatternException` (a `RegularExpressionException`) when the object
+  is created.
+- `RegularExpression::literal('a.b')` is a pattern that matches exactly that text; `quote()` gives the escaped text.
+- `RegularExpression::template('^{{user}}@{{domain}}$', ['user' => $input, 'domain' => 'example.com'])` puts values
+  from users into a pattern as plain text — escaped for every mode, the `x` modifier and character classes
+  included; a list of values matches any one of them. A placeholder without a value, or a value without a
+  placeholder, throws.
+- `RegularExpressions` applies several patterns one after another, with one replacement for all or one each
+  (strings and callbacks mixed).
+
+The pattern, modifiers and delimiter are kept apart: `new RegularExpression('a/b', 'i')` is written as
+`/a\/b/i` — the delimiter is escaped where the pattern has it unescaped. `fromPattern()` reads one written with
+any delimiter, `{…}` and the other mirrored pairs too.
+
+## The syntax tree
+
+```php
+$re = RegularExpression::fromPattern('/(?<year>\d{4})-(\d\d)?/');
+
+$re->groups();        // [1 => 'year', 2 => null]
+$re->minLength();     // 5
+$re->maxLength();     // 7, or null when unlimited
+$re->syntaxTree();    // Syntax\Nodes\Pattern, read once
+$re->normalize();     // the pattern written back from the tree: /(?<year>\d{4})-(\d\d)?/
+```
+
+To read or rewrite the tree, `Syntax\Walker` visits its nodes and `Syntax\Transformer` rebuilds it, each node
+with its `Syntax\Context`: the nodes around it and its neighbours, the options in effect (`(?i)` and `(?i:…)`
+counted, as PCRE2 does), whether it is inside a lookaround or a repeat, and whether it ends the match.
+
+```php
+use EugeneErg\RegularExpression\Syntax\{Context, Transformer, Walker};
+
+Walker::walk($re->syntaxTree(), function (SyntaxNode $node, Context $context): void {
+    if ($node instanceof Literal && $context->has('i')) { /* … */ }
+}, $re->modifiers);
+
+// leaves first: the callable gets each node with the nodes inside it rebuilt; null leaves an item out
+$tree = Transformer::transform($re->syntaxTree(), fn (SyntaxNode $node, Context $context): ?SyntaxNode =>
+    $node instanceof CharacterClass && (string) $node === '[0-9]' ? new CharacterType('d') : $node);
+```
+
+The linter and the optimizer are built on them.
+
+The tree knows where the parser found each node: an offset and a length in characters of the pattern without its
+delimiters (code points when the pattern is UTF-8), the same in bytes, and the text written there. A node built
+later, by a `Transformer` callable or by hand, has no position; the nodes the callable keeps keep theirs.
+
+```php
+$tree = RegularExpression::fromPattern('/^пр(?>a|b)c++$/u')->syntaxTree();
+$position = $tree->positions->of($node);   // Syntax\Position or null
+$position->offset;                          // 10 for c++: characters, then byteOffset 12 in bytes
+$position->text;                            // 'c++'
+```
+
+A recursive pattern, with `(?(DEFINE)…)`, `(?&name)` or `(?R)`, can be made a parser that gives the tree of a
+subject, which PCRE cannot: [eugene-erg/regex-grammar](https://github.com/EugeneErg/regex-grammar).
+
+## ReDoS
+
+`ReDoS\Detector` finds the repeats that make PCRE backtrack without end, and proves each one with an input:
+
+```php
+use EugeneErg\RegularExpression\ReDoS\Detector;
+
+$v = (new Detector())->find(RegularExpression::fromPattern('/^(\w+\s?)*$/'))[0];
+
+$v->kind;     // "exponential": a few dozen characters are enough ("polynomial": thousands are)
+$v->part;     // "(\w+\s?)*"
+$v->offset;   // 1, and $v->length 9: where it is, in characters of the pattern without its delimiters
+$v->reason;   // "it repeats a part that repeats itself: a run of text can be split between the two in very many ways"
+$v->attack;   // "5i5i5i…5i!": preg_match() on it exhausts the backtrack limit
+$v->fix;      // "(\w+\s?)*+": the repeat made possessive — check the pattern still matches what it should
+```
+
+Every repeat that can run long is a suspect. For each, inputs are built the way ReDoS inputs are — text
+leading to the repeat, a piece it matches, many times, an ending that breaks the match — and PCRE itself
+runs them, with JIT off and the default backtrack limit. A repeat is reported only when PCRE gives up, so
+its own optimisations (a required character missing, auto-possessification) never raise a false alarm.
+An empty list is not a proof of safety; the search stops after `find($regex, seconds: 5.0)`.
+
+## Linting and optimizing
+
+`Lint\Linter` finds the parts of a pattern that are most likely mistakes, and those that can be written plainer:
+
+```php
+use EugeneErg\RegularExpression\Lint\Linter;
+
+foreach (Linter::default()->lint(RegularExpression::fromPattern('/^(?:jpe?g|png|gif)$|[A-z]+\.[jpg|png]/')) as $finding) {
+    echo "$finding->severity $finding->rule: $finding->message ($finding->part → $finding->fix)\n";
+}
+// warning class.suspiciousRange: the range A-z takes the punctuation between letters and digits too (A-z → A-Za-z)
+// warning class.alternation: | in a class is a character like any other: … ([jpg|png] → (?:jpg|png))
+```
+
+- **Errors**: a character of several bytes in a class or repeated, without `u` — `[é]`, `é+`.
+- **Likely mistakes**: anchors that bind one branch (`^a|b|c$`), ranges across punctuation (`[A-z]`), words in a
+  class (`[jpg|png]`), `\1` in a class (a character, not a reference), `\p{L}` without `u`; parts that never
+  match — `a^b`, `a$b`, `a\bb`, `\1` before group 1, `a*+a`, `(?=a)b`, `(?:dog|dogs)` at the end; a lazy repeat
+  ending the pattern, a repeat of what can match nothing, a repeated assertion, `(.|\n)`, a branch written
+  twice, `{0}`, ReDoS.
+- **Notes** (`info`): `[0-9]` → `\d`, `\d\d\d\d` → `\d{4}`, `(?:a|b)` → `[ab]`, `(?:ab)c` → `abc`, `(?:ab|)` →
+  `(?:ab)?`, members a class has twice, `[a-a]`, `{1}`, a class of one member, modifiers that change nothing or
+  are on already, a repeated group that keeps only its last repetition, a group that only captures nothing,
+  invisible characters written as they are, and `^…$` letting a final line break through (`\z` does not).
+
+35 rules in all. A rule says something only when it is sure. Tested on the PCRE2 test suite and on 671 patterns from real code:
+each part said never to match changes nothing when made `(*FAIL)`, and each simplification matches the same.
+
+The rules are classes of `Lint\Rules`, each reporting the codes its `codes()` lists. Leave codes out, or add a
+rule of your own — a `NodeRule` judges each node of the tree with its `Syntax\Context`, a `PatternRule` the
+pattern as a whole:
+
+```php
+use EugeneErg\RegularExpression\Lint\{Check, Finding, Linter, NodeRule};
+
+$linter = Linter::default()->without('class.single', 'redos');
+
+$linter = $linter->with(new class implements NodeRule {
+    public function codes(): array { return ['team.noDotStar']; }
+
+    public function checkNode(SyntaxNode $node, Check $check): void
+    {
+        if ((string) $node === '.*' && !$check->context->atEnd()) {
+            $check->report('team.noDotStar', Finding::WARNING, '.* in the middle backtracks', (string) $node);
+        }
+    }
+});
+
+$linter->lint($regex);
+```
+
+`vendor/bin/regex lint` and `scan` take `--without=class.single,redos`; the PHPStan extension and the Psalm plugin
+`lintWithout`.
+
+`Optimize\Optimizer` makes the simplifications:
+
+```php
+use EugeneErg\RegularExpression\Optimize\Optimizer;
+
+$o = Optimizer::default()->optimize(RegularExpression::fromPattern('/(?:[0-9][0-9][0-9][0-9])-(?:a|b)/i'));
+$o->optimized;   // /\d{4}-[ab]/i
+$o->changes;     // ['[0-9] becomes \d', '\d\d\d\d becomes \d{4}', …]
+```
+
+Every rewrite keeps what the pattern matches, groups and offsets included; PCRE checks it on strings made
+from both patterns and their near misses, and rewrites it disagrees with are dropped. It is a check, not a
+proof.
+
+The rewrites are passes of `Optimize\Passes`: `branches`, `characters`, `groups`, `quantifiers`, `lazy end`,
+`classes`, `digits`, `modifiers`. Leave some out, or add your own — a `NodePass` rewrites nodes from the leaves
+up with their `Syntax\Context`, a `ModifierPass` the modifiers; a pass that changes what the pattern matches is
+dropped by the same check:
+
+```php
+use EugeneErg\RegularExpression\Optimize\{NodePass, Optimizer, Step};
+
+Optimizer::default()->without('digits', 'lazy end')->optimize($regex);
+
+Optimizer::default()->with(new class implements NodePass {
+    public function name(): string { return 'team.digitClass'; }
+
+    public function rewrite(SyntaxNode $node, Step $step): ?SyntaxNode
+    {
+        // \d → [0-9]: the same without u
+        if ($node instanceof CharacterType && $node->type === 'd' && !$step->scope->utf) {
+            $step->change('\d becomes [0-9]');
+
+            return new CharacterClass(false, new Range(new Literal(0x30), new Literal(0x39)));
+        }
+
+        return $node;
+    }
+})->without('digits')->optimize($regex);
+``` The PHPStan extension reports the errors and likely mistakes of constant patterns; the
+notes with `parameters: regularExpression: {lintSimplifications: true}`, none with `lint: false`, all but some
+with `lintWithout: [class.single, …]`.
+
+## PCRE versions
+
+PHP uses the PCRE2 it was built with: 10.42 in PHP 8.3, newer in PHP 8.4, the system's one in many
+distributions (`PCRE_VERSION` says which). `Pcre\Requirements::of()` lists the syntax a pattern uses that not
+every release has, with the release that brought it; `minimum()` gives the oldest that reads the pattern:
+
+```php
+use EugeneErg\RegularExpression\Pcre\Requirements;
+
+(new Requirements())->of(RegularExpression::fromPattern('/(*pla:\d)(?1(2))/'));
+// ['calls that return groups: (?1(2,3))' => '10.47', 'alphabetic assertion names: (*pla:…), (*atomic:…)' => '10.33']
+
+(new Requirements())->minimum(RegularExpression::fromPattern('/a{,3}/'));   // "10.43": text before, a quantifier since
+```
+
+The versions come from PCRE2's ChangeLog, from 10.23 on. They are checked against PCRE2 10.42 itself on the
+PCRE2 test suite: every pattern 10.42 compiles needs nothing newer, and every one it rejects that a newer PCRE
+compiles needs something newer. `syntaxTree('10.42')` reads a pattern as a given version does.
+
+## ECMAScript: JavaScript and JSON Schema
+
+A PCRE pattern written in ECMA-262, matching the same strings — for a JSON Schema `pattern`, an OpenAPI
+document, a form checked in the browser:
+
+```php
+use EugeneErg\RegularExpression\Ecma262\{Translator, UntranslatableException};
+
+$translation = (new Translator())->fromPcre(RegularExpression::fromPattern('/^[\w.-]+@\w+\.com$/iu'));
+$translation->pattern;           // ^[\p{L}\p{N}\-._]+@[\p{L}\p{N}_]+\.[Cc][Oo][Mm](https://github.com/EugeneErg/RegularExpression/blob/main/?=\n?$)  for new RegExp(…, 'u')
+$translation->unicodeOnly;       // true: right only with the u flag
+$translation->needsLookbehind;   // false: no (?<=…), which Safari before 16.4 lacks
+```
+
+What PCRE and ECMA-262 read differently is written out, so the translation needs no flag but `u`:
+
+- What a class, `\d`, `\w`, `\s`, `.` or a letter under `i` takes is asked of PCRE itself, character by
+  character: PHP's `u` makes `\d` and `\w` Unicode (`\p{Nd}`, `[\p{L}\p{N}_]`, where ECMA-262 has ASCII), `\s` is
+  the space PCRE counts, `i` gives the cases PCRE matches (`k` → `[Kk]` and the Kelvin sign U+212A).
+- `$` without `D` lets a final line break through: `(?=\n?$)`; `m` makes `^` and `$` PCRE's, which end lines at
+  `\n` only. `\b` with `u` is PCRE's Unicode word boundary.
+- Possessive repeats and atomic groups become a lookahead and a backreference, `(?=(a+))\1`, the groups after
+  them renumbered; `\R` stays atomic; `U` swaps greedy and lazy; `A` anchors; `(*FAIL)` is `(?!)`.
+
+What has no equivalent is refused, all of it at once, in the order of the pattern, with offsets in characters:
+
+```php
+try {
+    (new Translator())->fromPcre(RegularExpression::fromPattern('/(a)?b\1|(?R)/'));
+} catch (UntranslatableException $exception) {
+    foreach ($exception->issues as $issue) {
+        // 5, 2, '\1', IssueKind::UnsetBackreference: PCRE fails a backreference to a group not set, ECMA-262 matches nothing
+        // 8, 4, '(?R)', IssueKind::Recursion
+        [$issue->offset, $issue->length, $issue->construct, $issue->kind, $issue->reason];
+    }
+}
+```
+
+`IssueKind` is stable, to decide on; `reason` is for people. Recursion, conditionals, backtracking verbs, `\G`,
+`\K`, `\X`, `\C`, callouts, branch resets, duplicate names, a backreference under `i` or to a group that may not
+be set, and atomic groups, possessive repeats or backreferences inside a lookbehind (ECMA-262 reads it
+backwards) are refused. Without `u` PCRE reads bytes, so whatever can take one byte of a character (`.`, `[^a]`,
+`\W`, a byte above 0x7F) is refused too: add `u`, or pass `assumeUtf8: true` to read the pattern as if it had it.
+`modifiers: true` writes letters under `i` as ES2025 `(?i:…)` groups.
+
+The other way, a pattern from JavaScript or a JSON Schema, as `RegExp` takes it with its flags:
+
+```php
+(new Translator())->toPcre('^\d+$');                    // /^[0-9]+$/Du: PHP's u would make \d Unicode
+(new Translator())->toPcre('^[a-z]+$', 'i')->matches('ABC');   // true
+(new Translator())->toPcre('(a)?b\1')->matches('b');           // true, as in JavaScript: (a)?b(?(1)\g{1})
+```
+
+\d, \w, \s, \b, `.`, `^` and `$` are written as ECMA-262 has them, `i` as the cases ECMA-262 matches (simple
+case folding with `u`, upper case without), and a backreference to a group not set matches nothing, as in
+JavaScript. A pattern `RegExp` refuses throws `InvalidPatternException`; what PCRE cannot do throws
+`UntranslatableException`, with the same `Issue`s: a backreference to a group in a repeat (ECMA-262 clears it
+at each round, PCRE keeps it), a lookbehind PCRE cannot take, `\p{…}` PCRE does not know, a group name beyond
+ASCII, the set operations of `v`, Annex B syntax and, without `u`, what takes half a character beyond U+FFFF.
+
+Checked by running both engines: `Ecma262\DifferentialTest` translates the patterns of both corpora and has Node
+run each on the subjects of the PCRE2 test suite and on generated strings, each also with a line break, a letter
+beyond ASCII and a character beyond U+FFFF around it — 2 490 patterns and 200 000 subjects, with no difference.
+The other way, the same patterns read as ECMA-262 with and without `u`: 6 500 translated, 400 000 subjects, and
+every pattern `RegExp` refuses refused too; the only differences are characters of a newer Unicode version.
+Unicode properties written as `\p{…}` use the engine's Unicode version, which may be newer than PCRE's.
+
+## Command line
+
+`vendor/bin/regex` does it for one pattern, with no analyser:
+
+```bash
+vendor/bin/regex lint '/^[A-z]+$/'           # errors and likely mistakes; --all adds the notes, --json
+vendor/bin/regex explain '/^(?<y>\d{4})$/'   # in plain English
+vendor/bin/regex optimize '/[0-9][0-9]+/'    # /\d\d+/ and what changed
+vendor/bin/regex generate '/[A-Z]{2}\d{3}/' --count=5 --seed=1   # --not, --containing, --min, --max
+vendor/bin/regex redos '/^(a+)+$/'           # the input PCRE gives up on
+vendor/bin/regex pcre '/(*pla:a)b/'          # the PCRE2 release each piece needs
+```
+
+`-` reads the pattern from the input. The exit code is 1 when `lint` finds an error or a likely mistake or `redos`
+a vulnerability, 2 for a pattern PCRE does not compile — for scripts and CI.
+
+`scan` checks the patterns of a whole codebase, still with no analyser: those of `preg_*` calls, of this library,
+of Laravel's routes and validation rules and of Symfony's `Regex` constraint and route requirements, written as string
+literals, their concatenations or class constants. It reads the code with `nikic/php-parser` 5, which PHPStan,
+Psalm and Rector already bring: `composer require --dev nikic/php-parser` otherwise.
+
+```bash
+vendor/bin/regex scan src config          # file:line: message [rule]; vendor/ and dot directories are skipped
+vendor/bin/regex scan src --github        # annotations on the lines of a pull request, in GitHub Actions
+vendor/bin/regex scan src --json          # --all adds the notes, --no-redos leaves out the ReDoS search
+```
+
+It exits with 1 when it finds something and 2 when a file does not parse. A pattern only known at run time, or
+built from a variable, is not read: PHPStan and Psalm, which know the types, find more.
+
+## PHPStan
+
+The package has a PHPStan extension; with `phpstan/extension-installer` it is on by itself, otherwise
+include `vendor/eugene-erg/regular-expression/extension.neon`. For patterns written as constant strings:
+
+```php
+$m = RegularExpression::fromPattern('/(?<user>\w+)@(?<host>[\w.]+)/')->match($email);
+
+$m?->group('user');   // string|null — and string once $m is not null: the group takes part in every match
+$m?->group('hots');   // error: /(?<user>\w+)@(?<host>[\w.]+)/ has no group "hots"; its groups are 0, 1 "user", 2 "host".
+new RegularExpression('(');               // error: Invalid regular expression: … missing closing parenthesis at offset 1.
+RegularExpression::fromPattern('/^(a+)+$/');   // error: … can backtrack without end (exponential ReDoS) at (a+)+ …
+```
+
+- `match()`, `matchAll()`, `group()`, `capture()`, `has()` and an untyped `replace()` callback parameter get
+  types that know the groups: `string` for a group in every match, `string|null` for an optional one.
+- The ReDoS check runs the patterns through PCRE at analysis (1 s each at most). Switch it off or give it
+  more time: `parameters: regularExpression: {reDoS: false, reDoSSeconds: 1.0}`.
+
+### Patterns of Laravel, Symfony and Assert
+
+Frameworks and validation libraries keep patterns in plain strings, where nothing tells PHPStan they are patterns. The extension knows
+where to look, and checks them as it checks its own — compiling, lint, ReDoS:
+
+```php
+Route::get('/code/{code}', …)->where('code', '[A-z]+');
+// error: Laravel route where() for {code} [A-z]+: the range A-z takes the punctuation between letters and digits too, …
+$request->validate(['email' => 'required|regex:/^[jpg|png]$/D']);
+// error: Laravel validation rule regex /^[jpg: Laravel splits the rules of a field at every |; … write the rules as an array.
+#[Assert\Regex('/^(/')]
+// error: Symfony Regex constraint /^(/: invalid regular expression: … missing closing parenthesis at offset 2.
+#[Route('/user/{x}', requirements: ['x' => 'a\bb'])]
+// error: Symfony route requirement for {x} a\bb: \b between a and b is never true: this never matches, at \b.
+Assert::key('code')->regex('/^(a+)+$/');
+// error: Assert regex rule /^(a+)+$/: can backtrack without end (exponential ReDoS): …
+```
+
+- Laravel: `where()` of a route, `Route::pattern()` and `patterns()`, `regex:` and `not_regex:` rules — split at `|`
+  as Laravel splits a field's rules given as a string.
+- Symfony: the `Regex` constraint (attribute or `new`), the `requirements` of a route attribute.
+- [eugene-erg/assert](https://github.com/EugeneErg/Assert): `Assert::regex()`, `regex()` in a rule chain, the
+  `#[Regex]` attribute. A pattern that is not a constant string, such as `Assert::ref(…)`, is left alone.
+- A route's part is checked as the router compiles it: anchored, with `sDu`.
+- The frameworks need not be installed with this package, nor this package know their versions: their classes
+  are known by name. Off with `parameters: regularExpression: {frameworks: false}`.
+
+## Psalm
+
+The same checks run in Psalm: patterns that do not compile, ReDoS, what the linter finds, and the patterns of
+Laravel and Symfony.
+
+```bash
+vendor/bin/psalm-plugin enable eugene-erg/regular-expression
+```
+
+or in `psalm.xml`, with the settings of the PHPStan extension, all optional:
+
+```xml
+<plugins>
+    <pluginClass class="EugeneErg\RegularExpression\Psalm\Plugin">
+        <reDoS>true</reDoS>
+        <reDoSSeconds>1.0</reDoSSeconds>
+        <lint>true</lint>
+        <lintSimplifications>false</lintSimplifications>
+        <lintWithout>class.single, alternation.characters</lintWithout>
+        <frameworks>true</frameworks>
+    </pluginClass>
+</plugins>
+```
+
+The issues are `InvalidRegularExpression`, `RegularExpressionReDoS`, `RegularExpressionLint` and
+`UnknownRegularExpressionGroup`, to suppress or set to `info` as any other.
+
+The groups are typed as in PHPStan: for Psalm, `RegularExpression` and `MatchResult` take the pattern as a
+template, `RegularExpression<'/(?<user>\w+)@/'>`, which `match()` and `matchAll()` carry on, so `group('user')`
+is `string` and an optional group `string|null`. `RegularExpression` alone still means any pattern. The callback
+of `replace()` gets the same `MatchResult<…>`, whether its parameter is untyped or typed `MatchResult`.
+
+## Rector
+
+Two Rector rules rewrite the patterns written in the code:
+
+```php
+use EugeneErg\RegularExpression\Rector\LiteralPregToStringFunctionRector;
+use EugeneErg\RegularExpression\Rector\OptimizeRegularExpressionRector;
+
+return RectorConfig::configure()->withRules([
+    OptimizeRegularExpressionRector::class,
+    LiteralPregToStringFunctionRector::class,
+]);
+```
+
+- `OptimizeRegularExpressionRector` writes literal patterns as `optimize()` does — in `preg_*` calls,
+  `RegularExpression::fromPattern()` and `new RegularExpression()`:
+
+  ```diff
+  -if (preg_match('/^[0-9]+\-[0-9]+$/', $range)) {
+  +if (preg_match('/^\d+-\d+$/', $range)) {
+  ```
+
+  Every rewrite is one PCRE matches the same on; patterns built from variables or constants are left alone.
+- `LiteralPregToStringFunctionRector` takes the regular expression out of plain text: `preg_replace('/, /', '; ', $s)`
+  → `str_replace(', ', '; ', $s)`, `/…/i` on ASCII → `str_ireplace()`, `preg_split('/::/', $s)` → `explode('::', $s)`.
+  Only where nothing can differ: no `u`, a replacement without `$` or `\`, no limit, no flags.
+
+## Explaining
+
+`Explain\Explainer` reads the pattern out in plain English, one part per line:
+
+```php
+echo (new EugeneErg\RegularExpression\Explain\Explainer())->explain($re);
+// - group 1 "year":
+//   - a digit — 4 times
+// - "-"
+// - optional group 2:
+//   - a digit — 2 times
+```
+
+The tree is made of immutable nodes (`Syntax\Nodes`): `Alternation` of `Sequence`s of `Literal`, `CharacterType`
+(`\d`, `.`, `\R` …), `UnicodeProperty`, `CharacterClass` (with `Range`, `PosixClass`), `Quantified`, `Group`
+(capturing with number and name, non-capturing with options, atomic, branch reset, lookarounds, script runs),
+`Conditional`, `Backreference`, `Subroutine`, `Assertion`, `OptionSetting`, `Verb`, `Callout`. Each writes itself
+back with `__toString()` and knows its minimal and maximal length.
+
+It covers the PCRE2 syntax PHP uses: escapes in every form (`\x{…}`, `\o{…}`, `\cX`, `\N{U+…}`, octal or
+backreference by the PCRE rules), `\Q…\E`, classes with POSIX names, all quantifier forms, named groups in the
+three syntaxes, branch reset, relative references, recursion and subroutine calls, conditionals, verbs,
+callouts, start-of-pattern options, comments, and the `x`/`xx` modes — also switched on inside a pattern with
+`(?x)`. Relative references are resolved to numbers, `n` (no auto capture) is honoured in numbering.
+
+- The pattern written back is canonical: comments and extended-mode spaces are dropped, escapes are
+  normalised (`\x41` → `A`, `a{0,}` → `a*`, `\k'n'` → `\k<n>`), and it means the same in every mode.
+  `normalize()` gives it back with the original delimiter and modifiers.
+- Lengths are in characters (bytes without `u`). Backreferences and recursion count as 0 to unlimited;
+  `\K` and `(*ACCEPT)` are not taken into account.
+- `{,3}` and spaces inside braces are quantifiers since PCRE2 10.43 and text before: the installed version
+  decides, or pass one: `syntaxTree('10.43')`.
+
+## Upgrading from 2.x
+
+3.0 takes the tools out of the pattern: each is a class that takes it. See [Upgrading](../guide/upgrading) for every
+method; in short:
+
+| 2.x | 3.0 |
+|---|---|
+| `$re->generate()`, `generateContaining()`, `generateNonMatching()`, `generateMany()` | `(new StringGenerator())->generate($re)` and the same names |
+| `$re->lint()` | `Linter::default()->lint($re)` |
+| `$re->optimize()` | `Optimizer::default()->optimize($re)` |
+| `$re->findReDoS()` | `(new ReDoS\Detector())->find($re)` |
+| `$re->explain()` | `(new Explain\Explainer())->explain($re)` |
+| `$re->pcreRequirements()`, `minimumPcreVersion()` | `(new Pcre\Requirements())->of($re)`, `->minimum($re)` |
+
+## Upgrading from 1.x
+
+| 1.x | 2.0 |
+|---|---|
+| `new RegularExpression('/', 'a', '/', RegularExpression::PCRE_CASELESS)` | `new RegularExpression('a', 'i')` |
+| `RegularExpression::fromString($text)` | `RegularExpression::literal($text)` |
+| `match()`, `matchOffsetCapture()` → array | `match()` → `MatchResult` or null |
+| `matchAll()`, `matchOffsetCaptureAll()` | `matchAll()` → `list<MatchResult>` |
+| `replace()`, `replaceCallback()`, `multiReplace…()` → `ResultCount` | `replace($subject, string\|callable)` → string or array, `count:` by reference |
+| `grep(new Strings(...))` | `filter([...])` |
+| `splitOffsetCapture()` → `OffsetCapture` | `splitWithOffsets()` → `Capture` (`text`, `offset`) |
+| `RegularExpressionInformation::fromPattern($p)->getGroups()` | `RegularExpression::fromPattern($p)->groups()` (`minLength()`, `maxLength()`, `syntaxTree()`, `normalize()`) |
+| `$info->generate($generator, $min, $max)` | `$generator->generate($re, $min, $max)` (3.0) |
+| `Strings`, `Callables`, `ResultCount`, `ResultsCount` | plain arrays and strings |
+| a `preg_*` error: `[]`, `null` or an exception | always `RegularExpressionException` |
+
+## Development
+
+```bash
+composer check   # pint, phpstan (level max), phpunit
+```
+
+</div>
+
+---
+
+<small>`composer require eugene-erg/regular-expression` · [RegularExpression on GitHub](https://github.com/EugeneErg/RegularExpression)</small>
